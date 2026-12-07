@@ -219,9 +219,11 @@ function Footer() {
             <p className="text-xs text-[#888]">© {new Date().getFullYear()} Lowest Price SG Mart · All prices in SGD</p>
           </div>
           <div className="flex flex-col gap-1.5 md:items-end md:text-right">
-            <Link to="/terms" className="group inline-flex items-center gap-1.5 self-start text-sm font-semibold text-[#666] transition hover:text-ink md:self-end">
-              Terms &amp; Conditions
-            </Link>
+            <span className="flex items-center gap-3 self-start text-sm font-semibold text-[#666] md:self-end">
+              <Link to="/terms" className="transition hover:text-ink">Terms &amp; Conditions</Link>
+              <span className="h-3.5 w-px bg-[#d4d4d4]" />
+              <Link to="/privacy" className="transition hover:text-ink">Privacy Policy</Link>
+            </span>
             <p className="text-xs text-[#888]">These Terms and Conditions are governed by the laws of Singapore</p>
           </div>
         </div>

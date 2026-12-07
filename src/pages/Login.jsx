@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BadgePercent, Loader2, Tag, Truck, X } from 'lucide-react';
+import { BadgePercent, Loader2, MessageSquareText, Tag, Truck, X } from 'lucide-react';
 import { isProfileComplete, PHONE_COUNTRIES, sendPhoneOtp, toAuthPhone, verifyPhoneOtp } from '../lib/account';
 import { useShop } from '../store/ShopContext';
 import ProfileForm from '../components/ProfileForm';
 import { Logo } from '../components/Layout';
 
 const RESEND_SECONDS = 30;
+
+// "+6583138461" → "+65 8313 8461", "+919914512194" → "+91 99145 12194"
+function prettyPhone(p) {
+  const c = Object.values(PHONE_COUNTRIES).find((x) => p.startsWith(x.code));
+  if (!c) return p;
+  const d = p.slice(c.code.length);
+  const cut = Math.ceil(d.length / 2);
+  return `${c.code} ${d.slice(0, cut)} ${d.slice(cut)}`;
+}
 
 export default function Login() {
   const { user, authReady, profile, saveProfile } = useShop();
@@ -24,6 +33,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const [codeFocus, setCodeFocus] = useState(false);
   const codeRef = useRef(null);
   const c = PHONE_COUNTRIES[country];
 
@@ -128,19 +138,41 @@ export default function Login() {
               <button disabled={busy || !phoneReady} className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-extrabold transition ${phoneReady ? 'bg-[#1a73e8] text-white hover:bg-[#0b5ed7]' : 'cursor-not-allowed bg-[#eef0f2] text-[#9aa0a6]'}`}>
                 {busy ? <><Loader2 size={18} className="animate-spin" /> Sending OTP…</> : 'Continue'}
               </button>
-              <p className="mt-5 text-center text-xs leading-relaxed text-muted">By continuing, you agree to our <a href="/terms" className="font-bold text-[#1a73e8] hover:underline">Terms &amp; Conditions</a></p>
+              <p className="mt-5 text-center text-xs leading-relaxed text-muted">By continuing, you agree to our <a href="/terms" className="font-bold text-[#1a73e8] hover:underline">Terms &amp; Conditions</a> and <a href="/privacy" className="font-bold text-[#1a73e8] hover:underline">Privacy Policy</a></p>
             </form>
           ) : (
             <form onSubmit={verify} className="my-auto animate-rise">
-              <button type="button" onClick={() => { setAuthPhone(''); setCode(''); setError(''); }} className="absolute left-4 top-4 flex h-10 items-center gap-1 rounded-full px-3 text-sm font-bold text-brand hover:bg-brand-soft"><ArrowLeft size={16} /> Change number</button>
-              <h1 className="text-center text-[28px] font-extrabold leading-tight">Enter the <span className="text-brand">OTP</span></h1>
-              <p className="mt-2 text-center text-sm text-muted">We sent a 6-digit code by SMS to <b className="text-ink">{authPhone}</b></p>
-              <input ref={codeRef} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} placeholder="••••••" maxLength={6} aria-label="Verification code" className="mt-8 h-16 w-full rounded-xl border-2 border-[#d9d9d9] text-center text-3xl font-extrabold tracking-[0.5em] outline-none transition focus:border-ink" />
-              {error && <p className="mt-3 text-sm text-[#b91c1c]">{error}</p>}
-              <button disabled={busy || code.length !== 6} className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-extrabold transition ${code.length === 6 ? 'bg-[#1a73e8] text-white hover:bg-[#0b5ed7]' : 'cursor-not-allowed bg-[#eef0f2] text-[#9aa0a6]'}`}>
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#eaf2fe] text-[#1a73e8]"><MessageSquareText size={26} /></span>
+              <h1 className="mt-4 text-center text-[26px] font-extrabold leading-tight">Verify your number</h1>
+              <p className="mt-2 text-center text-sm text-muted">
+                Enter the 6-digit code sent to<br />
+                <b className="text-ink">{prettyPhone(authPhone)}</b>
+                <button type="button" onClick={() => { setAuthPhone(''); setCode(''); setError(''); }} className="ml-2 font-bold text-[#1a73e8] hover:underline">Edit</button>
+              </p>
+              <div className="relative mt-7">
+                <div className="grid grid-cols-6 gap-2" aria-hidden="true">
+                  {Array.from({ length: 6 }, (_, i) => {
+                    const ch = code[i];
+                    const active = codeFocus && i === Math.min(code.length, 5) && !ch;
+                    return (
+                      <div key={i} className={`flex h-14 items-center justify-center rounded-xl border-2 text-2xl font-extrabold transition ${error ? 'border-[#f3b4b4]' : ch ? 'border-[#1a73e8] bg-[#f3f8ff] text-ink' : active ? 'border-ink' : 'border-[#dcdcdc]'}`}>
+                        {ch || (active && <span className="h-6 w-0.5 animate-pulse bg-ink" />)}
+                      </div>
+                    );
+                  })}
+                </div>
+                <input ref={codeRef} inputMode="numeric" autoComplete="one-time-code" value={code} onFocus={() => setCodeFocus(true)} onBlur={() => setCodeFocus(false)} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} maxLength={6} aria-label="Verification code" className="absolute inset-0 h-full w-full cursor-text opacity-0" />
+              </div>
+              {error && <p className="mt-3 text-center text-sm text-[#b91c1c]">{error}</p>}
+              <button disabled={busy || code.length !== 6} className={`mt-5 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-extrabold transition ${code.length === 6 ? 'bg-[#1a73e8] text-white hover:bg-[#0b5ed7]' : 'cursor-not-allowed bg-[#eef0f2] text-[#9aa0a6]'}`}>
                 {busy ? <><Loader2 size={18} className="animate-spin" /> Verifying…</> : 'Verify & continue'}
               </button>
-              <button type="button" disabled={wait > 0 || busy} onClick={send} className="mt-4 w-full text-sm font-bold text-brand disabled:text-muted">{wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}</button>
+              <p className="mt-4 text-center text-sm text-muted">
+                Didn’t get the code?{' '}
+                {wait > 0
+                  ? <span className="font-semibold text-ink">Resend in 0:{String(wait).padStart(2, '0')}</span>
+                  : <button type="button" disabled={busy} onClick={send} className="font-bold text-[#1a73e8] hover:underline">Resend code</button>}
+              </p>
             </form>
           )}
           {!needsName && (
