@@ -8,7 +8,8 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Login from './pages/Login';
 import { OrderDetail, OrdersPage } from './pages/Orders';
-import { AccountPage, NotFound, OffersPage, TermsPage, WishlistPage } from './pages/Account';
+import { AccountPage, NotFound, OffersPage, WishlistPage } from './pages/Account';
+import TermsPage from './pages/Terms';
 
 export default function App() {
   return (

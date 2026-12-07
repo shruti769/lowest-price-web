@@ -193,7 +193,7 @@ function Footer() {
           <div>
             <h4 className="text-lg font-extrabold">Useful links</h4>
             <ul className="mt-4 grid grid-cols-2 gap-y-2.5 text-sm text-[#666]">
-              {[['/offers', 'Offers'], ['/orders', 'My orders'], ['/wishlist', 'Wishlist'], ['/account', 'Loyalty points'], ['/categories', 'All categories'], ['/terms', 'Terms & privacy']].map(([to, l]) => <li key={to}><Link to={to} className="hover:text-ink">{l}</Link></li>)}
+              {[['/offers', 'Offers'], ['/orders', 'My orders'], ['/wishlist', 'Wishlist'], ['/account', 'Loyalty points'], ['/categories', 'All categories'], ['/terms', 'Terms & conditions']].map(([to, l]) => <li key={to}><Link to={to} className="hover:text-ink">{l}</Link></li>)}
             </ul>
           </div>
         </div>

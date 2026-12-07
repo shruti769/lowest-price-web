@@ -45,6 +45,51 @@ export async function verifyPhoneOtp(phone, code) {
   return auth.session;
 }
 
+// ---- customer profile ----
+// Saved on the signed-in user's own auth metadata (the only profile store a customer may write).
+// A database trigger copies full_name / contact_email into public.profiles so admins see them.
+// The login email itself is never changed here (that would start an email-change confirmation).
+export const GENDERS = ['Male', 'Female', 'Prefer not to say'];
+
+export function profileFromUser(user) {
+  const m = user?.user_metadata ?? {};
+  const fullName = (m.full_name || m.fullName || '').trim();
+  if (!fullName) return null;
+  return {
+    fullName,
+    email: m.contact_email || '',
+    dateOfBirth: m.date_of_birth || '',
+    gender: m.gender || '',
+    marketingOptIn: Boolean(m.marketing_opt_in),
+  };
+}
+
+export const isProfileComplete = (p) => Boolean(p?.fullName && p?.email && p?.dateOfBirth);
+
+export async function saveProfileDetails({ fullName, email, dateOfBirth, gender, marketingOptIn }) {
+  const { data, error } = await supabase.auth.updateUser({
+    data: {
+      full_name: fullName.trim(),
+      contact_email: email.trim(),
+      date_of_birth: dateOfBirth,
+      gender: gender || null,
+      marketing_opt_in: Boolean(marketingOptIn),
+    },
+  });
+  if (error) throw new Error(error.message || 'Could not save your details. Please try again.');
+  return data.user;
+}
+
+// Shared checks for the "About you" and edit-profile forms. Returns an error message or ''.
+export function validateProfile({ fullName, email, dateOfBirth }) {
+  if (!fullName.trim()) return 'Enter your full name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'Enter a valid email address.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth || '')) return 'Enter your date of birth.';
+  const dob = new Date(`${dateOfBirth}T00:00:00`);
+  if (Number.isNaN(dob.getTime()) || dob > new Date() || dob.getFullYear() < 1900) return 'Enter a valid date of birth.';
+  return '';
+}
+
 // ---- loyalty + server-side checkout quote ----
 export async function fetchLoyaltyWallet() {
   const { data, error } = await supabase.rpc('get_loyalty_wallet');

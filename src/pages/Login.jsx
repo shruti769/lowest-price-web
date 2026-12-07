@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, ShieldCheck, Tag, Truck } from 'lucide-react';
-import { PHONE_COUNTRIES, sendPhoneOtp, toAuthPhone, verifyPhoneOtp } from '../lib/account';
+import { isProfileComplete, PHONE_COUNTRIES, sendPhoneOtp, toAuthPhone, verifyPhoneOtp } from '../lib/account';
 import { useShop } from '../store/ShopContext';
 import { Logo } from '../components/Layout';
+import ProfileForm from '../components/ProfileForm';
 
 const RESEND_SECONDS = 30;
 
 export default function Login() {
-  const { user, authReady, profile, setProfile } = useShop();
+  const { user, authReady, profile, saveProfile } = useShop();
   const [params] = useSearchParams();
   const next = params.get('next') || '/';
   const navigate = useNavigate();
@@ -20,15 +21,14 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const [needsName, setNeedsName] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const codeRef = useRef(null);
   const c = PHONE_COUNTRIES[country];
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { if (authPhone) codeRef.current?.focus(); }, [authPhone]);
 
+  // Signed in with complete details → done. Signed in without them → "About you" (same fields as the app).
+  const needsName = Boolean(user) && !isProfileComplete(profile);
   if (authReady && user && !needsName) return <Navigate to={next} replace />;
 
   const send = async (e) => {
@@ -45,19 +45,14 @@ export default function Login() {
     e.preventDefault();
     if (!/^\d{6}$/.test(code)) return setError('Enter the full 6-digit code.');
     setBusy(true); setError('');
-    try {
-      const session = await verifyPhoneOtp(authPhone, code);
-      const meta = session.user?.user_metadata ?? {};
-      if (!profile?.fullName && !meta.full_name && !meta.fullName) setNeedsName(true);
-      else navigate(next, { replace: true });
-    } catch (err) { setError(err.message); }
+    // On success the session updates and the checks above redirect or show "About you".
+    try { await verifyPhoneOtp(authPhone, code); }
+    catch (err) { setError(err.message); }
     finally { setBusy(false); }
   };
 
-  const saveName = (e) => {
-    e.preventDefault();
-    if (!name.trim()) return setError('Enter your name.');
-    setProfile({ ...(profile ?? {}), fullName: name.trim(), email: email.trim(), phoneNumber: authPhone, joinedAt: profile?.joinedAt ?? new Date().toISOString() });
+  const saveDetails = async (details) => {
+    await saveProfile(details);
     navigate(next, { replace: true });
   };
 
@@ -77,17 +72,12 @@ export default function Login() {
       <div className="mx-auto w-full max-w-md">
         <Logo className="h-12" />
         {needsName ? (
-          <form onSubmit={saveName} className="mt-8 animate-rise">
+          <div className="mt-8 animate-rise">
             <p className="text-xs font-bold uppercase tracking-wider text-brand">Almost done</p>
             <h1 className="mt-2 text-4xl font-extrabold">About you<span className="text-brand">.</span></h1>
-            <p className="mt-2 text-muted">Tell us your name so we can personalise your orders.</p>
-            <label className="mt-8 block text-xs font-bold uppercase tracking-wider text-muted">Full name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} className="input mt-2" autoFocus />
-            <label className="mt-4 block text-xs font-bold uppercase tracking-wider text-muted">Email (optional)</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="input mt-2" />
-            {error && <p className="mt-3 text-sm text-[#b91c1c]">{error}</p>}
-            <button className="btn-primary mt-6 w-full py-3.5">Continue</button>
-          </form>
+            <p className="mt-2 text-muted">Tell us a little about yourself. We use this for your orders and account.</p>
+            <ProfileForm initial={profile} submitLabel="Continue" onSubmit={saveDetails} />
+          </div>
         ) : !authPhone ? (
           <form onSubmit={send} className="mt-8 animate-rise">
             <p className="text-xs font-bold uppercase tracking-wider text-brand">Sign in or create account</p>
@@ -104,7 +94,7 @@ export default function Login() {
             </div>
             {error && <p className="mt-3 text-sm text-[#b91c1c]">{error}</p>}
             <button disabled={busy} className="btn-primary mt-6 w-full py-3.5 text-base">{busy ? <><Loader2 size={18} className="animate-spin" /> Sending OTP…</> : 'Continue with mobile'}</button>
-            <p className="mt-6 text-center text-xs text-muted">By continuing you agree to our <a href="/terms" className="font-semibold text-brand">Terms & Privacy</a>.</p>
+            <p className="mt-6 text-center text-xs text-muted">By continuing you agree to our <a href="/terms" className="font-semibold text-brand">Terms & Conditions</a>.</p>
           </form>
         ) : (
           <form onSubmit={verify} className="mt-8 animate-rise">
