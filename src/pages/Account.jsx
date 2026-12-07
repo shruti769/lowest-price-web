@@ -5,18 +5,17 @@ import { useShop } from '../store/ShopContext';
 import { voucherEligibility } from '../lib/catalogue';
 import { ProductGrid, ProductShelf, SectionHeader } from '../components/Shelves';
 import { sgd } from '../lib/format';
+import ProfileForm from '../components/ProfileForm';
 
 export function AccountPage() {
-  const { user, authReady, profile, setProfile, wallet, signOut, wishlist } = useShop();
+  const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify } = useShop();
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ fullName: '', email: '' });
   if (!authReady) return null;
   if (!user) return <Navigate to="/login?next=/account" replace />;
 
   const name = profile?.fullName || user.user_metadata?.full_name || user.user_metadata?.fullName || 'Lowest Price shopper';
   const joined = profile?.joinedAt || user.created_at;
-  const startEdit = () => { setForm({ fullName: profile?.fullName ?? name, email: profile?.email ?? '' }); setEditing(true); };
-  const save = (e) => { e.preventDefault(); setProfile({ ...(profile ?? {}), ...form, fullName: form.fullName.trim(), email: form.email.trim() }); setEditing(false); };
+  const save = async (details) => { await saveProfile(details); setEditing(false); notify?.('Profile updated'); };
   const s = wallet?.settings;
 
   return (
@@ -29,16 +28,15 @@ export function AccountPage() {
             <p className="text-sm text-white/80">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : profile?.phoneNumber}</p>
             <p className="text-xs text-white/70">Member since {new Date(joined).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</p>
           </div>
-          <button onClick={startEdit} className="flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-bold backdrop-blur hover:bg-white/25"><Pencil size={15} /> Edit profile</button>
+          <button onClick={() => setEditing(true)} className="flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-bold backdrop-blur hover:bg-white/25"><Pencil size={15} /> Edit profile</button>
         </div>
       </div>
 
       {editing && (
-        <form onSubmit={save} className="card mt-4 grid gap-3 p-5 md:grid-cols-[1fr_1fr_auto]">
-          <input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} placeholder="Full name" className="input" />
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" className="input" />
-          <button className="btn-primary">Save</button>
-        </form>
+        <div className="card mt-4 p-5 md:p-6">
+          <h2 className="text-lg font-extrabold">Edit profile</h2>
+          <div className="max-w-lg"><ProfileForm initial={profile ?? { fullName: name === 'Lowest Price shopper' ? '' : name }} submitLabel="Save" onSubmit={save} onCancel={() => setEditing(false)} /></div>
+        </div>
       )}
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1fr_1.2fr]">
@@ -72,7 +70,7 @@ export function AccountPage() {
             ['/orders', ClipboardList, 'My orders', 'Track, reorder and view receipts'],
             ['/wishlist', Heart, 'Wishlist', `${wishlist.length} saved item${wishlist.length === 1 ? '' : 's'}`],
             ['/offers', Tag, 'Offers & vouchers', 'Codes and deals available now'],
-            ['/terms', FileText, 'Terms & privacy', 'How we handle your data'],
+            ['/terms', FileText, 'Terms & conditions', 'Delivery areas, fees and policies'],
           ].map(([to, Icon, title, sub]) => (
             <Link key={to} to={to} className="flex items-center gap-4 p-5 transition hover:bg-[#fafafa]">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft"><Icon size={20} className="text-brand" /></span>
@@ -170,19 +168,6 @@ export function OffersPage() {
           <ProductGrid products={sale} />
         </section>
       )}
-    </div>
-  );
-}
-
-export function TermsPage() {
-  const { settings } = useShop();
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="title-underline text-3xl font-extrabold">Terms & privacy</h1>
-      <h2 className="mt-10 text-xl font-extrabold">Terms of service</h2>
-      <p className="mt-3 whitespace-pre-line leading-relaxed text-muted">{settings.termsText || 'Terms will be published soon.'}</p>
-      <h2 className="mt-10 text-xl font-extrabold">Privacy policy</h2>
-      <p className="mt-3 whitespace-pre-line leading-relaxed text-muted">{settings.privacyText || 'Privacy policy will be published soon.'}</p>
     </div>
   );
 }

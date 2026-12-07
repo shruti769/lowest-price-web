@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" fill="none">
+  <defs>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f6cf8f"/>
+      <stop offset="0.55" stop-color="#e9b26a"/>
+      <stop offset="1" stop-color="#d4934a"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b8773a"/>
+      <stop offset="1" stop-color="#9c6130"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fbe0b0"/>
+      <stop offset="1" stop-color="#e8b878"/>
+    </linearGradient>
+    <linearGradient id="inside" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a4a22"/>
+      <stop offset="1" stop-color="#9a6131"/>
+    </linearGradient>
+    <linearGradient id="bread" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f7cf86"/>
+      <stop offset="0.6" stop-color="#e0a04c"/>
+      <stop offset="1" stop-color="#b8752c"/>
+    </linearGradient>
+    <radialGradient id="leafA" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#b6f08a"/>
+      <stop offset="0.6" stop-color="#5cc24a"/>
+      <stop offset="1" stop-color="#2c8a35"/>
+    </radialGradient>
+    <radialGradient id="leafB" cx="0.4" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#9be27a"/>
+      <stop offset="1" stop-color="#23772e"/>
+    </radialGradient>
+    <radialGradient id="orange" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.55" stop-color="#ff9f2e"/>
+      <stop offset="1" stop-color="#e2690f"/>
+    </radialGradient>
+    <radialGradient id="apple" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ff8a8a"/>
+      <stop offset="0.55" stop-color="#ef3b3b"/>
+      <stop offset="1" stop-color="#b51d24"/>
+    </radialGradient>
+    <linearGradient id="milk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe8f5"/>
+    </linearGradient>
+    <radialGradient id="badge" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#fff1a6"/>
+      <stop offset="0.5" stop-color="#ffd23f"/>
+      <stop offset="1" stop-color="#f2a900"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0b2f6b" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- ground shadow -->
+  <ellipse cx="108" cy="196" rx="70" ry="9" fill="#0b2f6b" opacity="0.35" filter="url(#soft)"/>
+
+  <!-- bag inside (back edge) -->
+  <path d="M46 92 L70 82 L176 82 L156 92 Z" fill="url(#inside)"/>
+
+  <!-- baguette -->
+  <g transform="rotate(-20 76 70)">
+    <rect x="62" y="18" width="26" height="96" rx="13" fill="url(#bread)"/>
+    <path d="M68 34 q8 -4 14 0 M68 52 q8 -4 14 0 M68 70 q8 -4 14 0" stroke="#fff3d6" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
+  </g>
+
+  <!-- milk carton -->
+  <g filter="url(#drop)">
+    <path d="M140 46 L156 46 L162 56 L162 96 L134 96 L134 56 Z" fill="url(#milk)"/>
+    <path d="M134 56 L162 56 L156 46 L140 46 Z" fill="#c9d8ee"/>
+    <rect x="134" y="66" width="28" height="14" fill="#1a73e8"/>
+    <rect x="145" y="40" width="7" height="7" rx="1.5" fill="#1a73e8"/>
+  </g>
+
+  <!-- leafy greens -->
+  <ellipse cx="108" cy="70" rx="20" ry="26" fill="url(#leafB)" transform="rotate(-12 108 70)"/>
+  <ellipse cx="124" cy="74" rx="16" ry="22" fill="url(#leafA)" transform="rotate(18 124 74)"/>
+  <ellipse cx="96" cy="80" rx="15" ry="19" fill="url(#leafA)" transform="rotate(-30 96 80)"/>
+  <path d="M108 52 L108 88 M124 60 L121 90" stroke="#d8f7c0" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+
+  <!-- orange + apple sitting at the rim -->
+  <circle cx="72" cy="86" r="15" fill="url(#orange)" filter="url(#drop)"/>
+  <ellipse cx="67" cy="80" rx="4.5" ry="3" fill="#fff" opacity="0.55"/>
+  <circle cx="140" cy="89" r="13" fill="url(#apple)" filter="url(#drop)"/>
+  <path d="M140 77 q1 -6 5 -8" stroke="#6b3b1a" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M143 74 q8 -6 12 0 q-7 4 -12 0z" fill="#4cb648"/>
+  <ellipse cx="135" cy="84" rx="3.5" ry="2.5" fill="#fff" opacity="0.55"/>
+
+  <!-- bag side face -->
+  <path d="M156 92 L176 82 L178 176 L158 188 Z" fill="url(#side)"/>
+  <!-- bag front face -->
+  <path d="M46 92 L156 92 L158 188 L42 188 Z" fill="url(#front)"/>
+  <!-- folded rim -->
+  <path d="M46 92 L156 92 L156.5 106 L45 106 Z" fill="url(#rim)"/>
+  <path d="M156 92 L176 82 L176.3 95 L156.5 106 Z" fill="#c68645"/>
+  <!-- soft highlight + bottom shade -->
+  <path d="M54 110 L66 110 L64 182 L50 182 Z" fill="#fff" opacity="0.22"/>
+  <path d="M42 176 L158 176 L158 188 L42 188 Z" fill="#8a5426" opacity="0.18"/>
+
+  <!-- leaf mark on bag -->
+  <g transform="translate(100 146)">
+    <circle r="20" fill="#ffffff" opacity="0.9"/>
+    <path d="M-9 7 C-9 -6 1 -12 11 -11 C11 0 4 9 -9 7 Z" fill="#2e9e3e"/>
+    <path d="M-7 5 L6 -6" stroke="#bff0a8" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- price badge -->
+  <g transform="rotate(-12 176 150)" filter="url(#drop)">
+    <circle cx="176" cy="150" r="24" fill="url(#badge)" stroke="#ffffff" stroke-width="4"/>
+    <text x="176" y="160" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="27" fill="#1f1f1f">%</text>
+  </g>
+</svg>

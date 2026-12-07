@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Store, Tag, Truck, Zap } from 'lucide-react';
+import { ArrowRight, Zap } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { fetchActiveFlashSales } from '../lib/catalogue';
 import { CategoryTiles, ProductShelf, SectionHeader, Skeleton } from '../components/Shelves';
@@ -18,10 +18,12 @@ function Hero() {
   const { banners } = useShop();
   const main = banners[0];
   return (
-    <Link to="/categories" className="group relative block overflow-hidden rounded-2xl bg-gradient-to-r from-[#0c831f] via-[#1aa035] to-[#7fd46b] px-6 py-8 text-white md:px-12 md:py-12">
+    <Link to="/categories" className="group relative block overflow-hidden rounded-2xl bg-gradient-to-r from-[#0b4fb3] via-[#1a73e8] to-[#6fb3ff] px-6 py-8 text-white md:px-12 md:py-12">
       <div className="pointer-events-none absolute -right-10 -top-20 h-72 w-72 rounded-full bg-white/10" />
-      <div className="pointer-events-none absolute bottom-[-60px] right-40 h-48 w-48 rounded-full bg-[#ffd84d]/30" />
-      <span className="pointer-events-none absolute bottom-1/2 right-16 hidden h-44 w-44 translate-y-1/2 items-center justify-center rounded-full bg-white shadow-2xl transition duration-500 group-hover:-translate-x-2 md:flex"><img src="/img/shortcut-online-delivery.png" alt="" className="h-28 w-28 object-contain" /></span>
+      <div className="pointer-events-none absolute bottom-[-60px] right-40 h-48 w-48 rounded-full bg-[#9fd3ff]/30" />
+      <span className="pointer-events-none absolute bottom-1/2 right-14 hidden h-56 w-56 translate-y-1/2 items-center justify-center rounded-full bg-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_25px_50px_-12px_rgba(8,40,100,0.45)] ring-1 ring-white/30 backdrop-blur-sm md:flex">
+        <img src="/img/hero-grocery-bag.svg" alt="" className="h-48 w-48 object-contain transition duration-500 group-hover:-translate-y-2 group-hover:rotate-2" />
+      </span>
       <div className="relative max-w-xl">
         {main && <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">{main.title}</span>}
         <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] md:text-5xl">Lowest prices on<br />everyday groceries</h1>
@@ -36,18 +38,18 @@ function PromoCards() {
   const { settings, setMode, vouchers } = useShop();
   const top = vouchers[0];
   const cards = [
-    { to: '/categories', icon: Truck, bg: 'from-[#0aa5a5] to-[#057a7a]', title: settings.deliveryFee === 0 ? 'Free delivery' : 'Delivered today', text: `Express or scheduled slots · ${settings.deliveryFee === 0 ? 'no delivery fee' : `from ${sgd(settings.deliveryFee)}`}`, cta: 'Order Now' },
-    { onClick: () => setMode('STORE_PICKUP'), icon: Store, bg: 'from-[#f8c51c] to-[#f0a500]', dark: true, title: 'Store pickup', text: 'Skip delivery fees. Order online and collect at our hub in minutes.', cta: 'Pick a hub' },
-    { to: '/offers', icon: Tag, bg: 'from-[#e8eaf6] to-[#c7cdf0]', dark: true, title: top ? `${top.discountType === 'percentage' ? `${top.value}%` : sgd(top.value)} off with ${top.code}` : 'Vouchers & points', text: top ? `On orders above ${sgd(top.minOrder)}` : 'Earn loyalty points on every order and redeem at checkout.', cta: 'View offers' },
+    { to: '/categories', art: '/img/card-delivery-van.svg', bg: 'from-[#0aa5a5] to-[#057a7a]', title: settings.deliveryFee === 0 ? 'Free delivery' : 'Delivered today', text: `Express or scheduled slots · ${settings.deliveryFee === 0 ? 'no delivery fee' : `from ${sgd(settings.deliveryFee)}`}`, cta: 'Order Now' },
+    { onClick: () => setMode('STORE_PICKUP'), art: '/img/card-store.svg', bg: 'from-[#f8c51c] to-[#f0a500]', dark: true, title: 'Store pickup', text: 'Skip delivery fees. Order online and collect at our hub in minutes.', cta: 'Pick a hub' },
+    { to: '/offers', art: '/img/card-voucher.svg', bg: 'from-[#8b5cf6] to-[#6d28d9]', title: top ? `${top.discountType === 'percentage' ? `${top.value}%` : sgd(top.value)} off with ${top.code}` : 'Vouchers & points', text: top ? `On orders above ${sgd(top.minOrder)}` : 'Earn loyalty points on every order and redeem at checkout.', cta: 'View offers' },
   ];
   return (
     <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:px-0">
-      {cards.map(({ to, onClick, icon: Icon, bg, title, text, cta, dark }) => {
+      {cards.map(({ to, onClick, art, bg, title, text, cta, dark }) => {
         const inner = (
           <>
-            <Icon size={70} strokeWidth={1.2} className={`absolute -bottom-2 right-3 transition duration-300 group-hover:scale-110 ${dark ? 'text-black/10' : 'text-white/20'}`} />
-            <p className="max-w-[80%] text-lg font-extrabold leading-tight md:text-xl">{title}</p>
-            <p className={`mt-1 max-w-[80%] text-xs leading-snug md:text-[13px] ${dark ? 'text-black/70' : 'text-white/90'}`}>{text}</p>
+            <img src={art} alt="" className="pointer-events-none absolute bottom-1 right-1 w-24 object-contain transition duration-300 group-hover:-translate-y-1 group-hover:scale-105 md:w-28" />
+            <p className="max-w-[70%] text-lg font-extrabold leading-tight md:text-xl">{title}</p>
+            <p className={`mt-1 max-w-[66%] text-xs leading-snug md:text-[13px] ${dark ? 'text-black/70' : 'text-white/90'}`}>{text}</p>
             <span className={`mt-4 inline-block rounded-lg px-3 py-1.5 text-xs font-extrabold ${dark ? 'bg-[#1f1f1f] text-white' : 'bg-white text-[#1f1f1f]'}`}>{cta}</span>
           </>
         );

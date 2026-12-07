@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 140" fill="none">
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c98a4b"/>
+      <stop offset="1" stop-color="#a86a32"/>
+    </linearGradient>
+    <linearGradient id="woodSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8f5626"/>
+      <stop offset="1" stop-color="#7a4820"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4fd06a"/>
+      <stop offset="1" stop-color="#1e8a3a"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbea"/>
+      <stop offset="1" stop-color="#efe6c8"/>
+    </linearGradient>
+    <linearGradient id="sign" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2fae4c"/>
+      <stop offset="1" stop-color="#17783a"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d8f6ff"/>
+      <stop offset="1" stop-color="#7cc6dc"/>
+    </linearGradient>
+    <linearGradient id="crate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8b16c"/>
+      <stop offset="1" stop-color="#b3742f"/>
+    </linearGradient>
+    <radialGradient id="orange" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#ea7413"/>
+    </radialGradient>
+    <radialGradient id="apple" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ff8a8a"/>
+      <stop offset="1" stop-color="#c4232b"/>
+    </radialGradient>
+    <radialGradient id="leaf" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#b6f08a"/>
+      <stop offset="1" stop-color="#2c8a35"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-50%" width="160%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="80" cy="130" rx="64" ry="6" fill="#7a4a00" opacity="0.35" filter="url(#soft)"/>
+
+  <!-- building -->
+  <path d="M126 46 L140 38 L140 112 L126 120 Z" fill="url(#woodSide)"/>
+  <rect x="22" y="46" width="104" height="74" fill="url(#wood)"/>
+  <path d="M22 66 H126 M22 86 H126 M22 106 H126" stroke="#8f5626" stroke-width="1.5" opacity="0.45"/>
+
+  <!-- sign -->
+  <path d="M30 14 H118 L130 7 H42 Z" fill="#35c257"/>
+  <rect x="30" y="14" width="88" height="20" rx="4" fill="url(#sign)"/>
+  <path d="M118 14 L130 7 V27 L118 34 Z" fill="#126a30"/>
+  <text x="74" y="29" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="13" fill="#ffffff" letter-spacing="1.5">MART</text>
+  <path d="M34 30 V36 M114 30 V36" stroke="#5a3a1a" stroke-width="2"/>
+
+  <!-- green + cream awning -->
+  <path d="M16 36 H34 V52 Q25 60 16 52 Z" fill="url(#green)"/>
+  <path d="M34 36 H52 V52 Q43 60 34 52 Z" fill="url(#cream)"/>
+  <path d="M52 36 H70 V52 Q61 60 52 52 Z" fill="url(#green)"/>
+  <path d="M70 36 H88 V52 Q79 60 70 52 Z" fill="url(#cream)"/>
+  <path d="M88 36 H106 V52 Q97 60 88 52 Z" fill="url(#green)"/>
+  <path d="M106 36 H128 V52 Q117 61 106 52 Z" fill="url(#cream)"/>
+  <path d="M128 36 L142 28 V44 Q136 50 128 52 Z" fill="#17783a"/>
+
+  <!-- shop window with shelves -->
+  <rect x="32" y="62" width="50" height="30" rx="3" fill="url(#glass)"/>
+  <path d="M32 76 H82" stroke="#ffffff" stroke-width="2" opacity="0.8"/>
+  <rect x="36" y="67" width="7" height="9" rx="1.5" fill="#ff5c5c"/>
+  <rect x="46" y="67" width="7" height="9" rx="1.5" fill="#ffd23f"/>
+  <rect x="56" y="67" width="7" height="9" rx="1.5" fill="#4fb3ff"/>
+  <rect x="66" y="67" width="7" height="9" rx="1.5" fill="#3fbf5a"/>
+  <path d="M36 92 L52 64 H58 L42 92 Z" fill="#ffffff" opacity="0.35"/>
+
+  <!-- door -->
+  <rect x="94" y="62" width="24" height="58" rx="3" fill="#2a7a45"/>
+  <rect x="98" y="67" width="16" height="22" rx="2" fill="url(#glass)"/>
+  <circle cx="113" cy="100" r="2.2" fill="#ffd23f"/>
+
+  <!-- produce crates out front -->
+  <g>
+    <circle cx="28" cy="104" r="7" fill="url(#apple)"/>
+    <circle cx="40" cy="103" r="7" fill="url(#apple)"/>
+    <circle cx="52" cy="104" r="7" fill="url(#apple)"/>
+    <rect x="20" y="106" width="40" height="16" rx="2" fill="url(#crate)"/>
+    <path d="M22 114 H58" stroke="#8f5a22" stroke-width="1.5" opacity="0.6"/>
+  </g>
+  <g>
+    <circle cx="66" cy="106" r="7" fill="url(#orange)"/>
+    <circle cx="78" cy="105" r="7" fill="url(#orange)"/>
+    <circle cx="90" cy="106" r="7" fill="url(#leaf)"/>
+    <rect x="58" y="108" width="40" height="16" rx="2" fill="url(#crate)"/>
+    <path d="M60 116 H96" stroke="#8f5a22" stroke-width="1.5" opacity="0.6"/>
+  </g>
+</svg>

@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchActiveVouchers, fetchHomepageSections, fetchSharedCatalogue, fetchStorefrontContent } from '../lib/catalogue';
-import { fetchLoyaltyWallet, fetchWishlistIds, setWishlisted } from '../lib/account';
+import { fetchLoyaltyWallet, fetchWishlistIds, profileFromUser, saveProfileDetails, setWishlisted } from '../lib/account';
 import { BCRS_DEPOSIT, readJSON, writeJSON } from '../lib/format';
 
 const ShopContext = createContext(null);
@@ -151,9 +151,14 @@ export function ShopProvider({ children }) {
   }, [user]);
   const wallet = user ? walletState : null;
 
-  // ---- profile (the app keeps this on-device too) ----
-  const [profile, setProfileState] = useState(() => readJSON(KEYS.profile, null));
-  const setProfile = useCallback((p) => { setProfileState(p); writeJSON(KEYS.profile, p); }, []);
+  // ---- profile: stored on the signed-in account, so it follows the customer across devices ----
+  const profile = useMemo(() => {
+    const p = profileFromUser(user);
+    return p ? { ...p, phoneNumber: user.phone ? `+${user.phone.replace(/^\+/, '')}` : '', joinedAt: user.created_at } : null;
+  }, [user]);
+  // updateUser fires USER_UPDATED, which refreshes `session` (and so `profile`) via onAuthStateChange.
+  const saveProfile = useCallback((details) => saveProfileDetails(details), []);
+  useEffect(() => { try { localStorage.removeItem(KEYS.profile); } catch { /* storage unavailable */ } }, []);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut({ scope: 'local' });
@@ -172,7 +177,7 @@ export function ShopProvider({ children }) {
     mode, setMode, pickupSelection, setPickupSelection, voucherCode, setVoucherCode,
     wishlist, isWishlisted, toggleWishlist,
     wallet, refreshWallet,
-    profile, setProfile,
+    profile, saveProfile,
     toast, notify,
   };
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

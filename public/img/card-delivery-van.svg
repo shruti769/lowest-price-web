@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 140" fill="none">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd84d"/>
+      <stop offset="1" stop-color="#f5a800"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe88a"/>
+      <stop offset="1" stop-color="#f7c21c"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cdf6ff"/>
+      <stop offset="1" stop-color="#4bb3cf"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fbf5a"/>
+      <stop offset="1" stop-color="#1e8a3a"/>
+    </linearGradient>
+    <linearGradient id="crate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e3a862"/>
+      <stop offset="1" stop-color="#b3742f"/>
+    </linearGradient>
+    <radialGradient id="tyre" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#4a4a52"/>
+      <stop offset="1" stop-color="#16161a"/>
+    </radialGradient>
+    <radialGradient id="hub" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#a9b6b8"/>
+    </radialGradient>
+    <radialGradient id="orange" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#ea7413"/>
+    </radialGradient>
+    <radialGradient id="apple" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ff8a8a"/>
+      <stop offset="1" stop-color="#c4232b"/>
+    </radialGradient>
+    <radialGradient id="leaf" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#b6f08a"/>
+      <stop offset="1" stop-color="#2c8a35"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-50%" width="160%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <ellipse cx="90" cy="128" rx="66" ry="6" fill="#023c3c" opacity="0.45" filter="url(#soft)"/>
+  <!-- speed lines -->
+  <path d="M6 70 H28 M0 84 H22 M8 98 H28" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- produce crate on the roof -->
+  <circle cx="58" cy="34" r="9" fill="url(#leaf)"/>
+  <circle cx="70" cy="30" r="10" fill="url(#leaf)"/>
+  <circle cx="84" cy="34" r="8" fill="url(#orange)"/>
+  <circle cx="98" cy="34" r="8" fill="url(#apple)"/>
+  <path d="M98 26 q1 -5 4 -6" stroke="#6b3b1a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M112 30 l10 -14 4 3 -8 13z" fill="#ff8a1f"/>
+  <path d="M122 16 l-3 -6 M124 18 l3 -6" stroke="#3fbf5a" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="48" y="36" width="76" height="12" rx="2" fill="url(#crate)"/>
+  <path d="M50 42 H122" stroke="#8f5a22" stroke-width="1.5" opacity="0.6"/>
+
+  <!-- cargo body -->
+  <path d="M34 50 L42 44 L124 44 L116 50 Z" fill="url(#roof)"/>
+  <rect x="34" y="50" width="84" height="60" rx="9" fill="url(#body)"/>
+  <!-- cab -->
+  <path d="M116 60 H138 C144 60 148 64 151 70 L159 86 C161 90 161 94 161 98 V106 C161 109 159 111 156 111 H116 Z" fill="url(#body)"/>
+  <path d="M122 66 H136 C139 66 141 68 143 71 L150 86 H122 Z" fill="url(#glass)"/>
+  <path d="M126 69 L132 69 L127 81 L124 81 Z" fill="#ffffff" opacity="0.5"/>
+  <rect x="152" y="94" width="9" height="6" rx="2" fill="#ffffff"/>
+
+  <!-- green grocery-basket logo -->
+  <g transform="translate(76 80)">
+    <circle r="20" fill="#ffffff"/>
+    <path d="M-11 -3 H11 L8 10 H-8 Z" fill="url(#green)"/>
+    <path d="M-7 -3 L-2 -12 M7 -3 L2 -12" stroke="#1e8a3a" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M-4 1 V7 M0 1 V7 M4 1 V7" stroke="#bff0a8" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <path d="M40 56 V104" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
+  <rect x="34" y="100" width="127" height="6" fill="#1e8a3a" opacity="0.9"/>
+
+  <!-- wheels -->
+  <circle cx="60" cy="112" r="14" fill="url(#tyre)"/>
+  <circle cx="60" cy="112" r="6" fill="url(#hub)"/>
+  <circle cx="136" cy="112" r="14" fill="url(#tyre)"/>
+  <circle cx="136" cy="112" r="6" fill="url(#hub)"/>
+</svg>

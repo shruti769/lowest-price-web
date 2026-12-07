@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, ChevronDown, ChevronRight, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Check, ChevronDown, ChevronRight, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { searchProducts } from '../lib/catalogue';
 import { sgd } from '../lib/format';
@@ -26,21 +26,31 @@ function DeliveryPicker() {
   const pickup = mode === 'STORE_PICKUP';
   return (
     <div ref={ref} className="relative min-w-0">
-      <button onClick={() => setOpen((v) => !v)} className="min-w-0 text-left">
-        <p className="text-[15px] font-extrabold leading-tight text-[#1f1f1f] md:text-lg">{pickup ? 'Store pickup' : 'Delivery today'}</p>
-        <p className="flex items-center gap-0.5 truncate text-xs text-[#555] md:text-[13px]">
-          <span className="truncate">{pickup ? (pickupSelection?.hubName ?? 'Choose a pickup hub') : `${settings.deliveryFee === 0 ? 'Free delivery' : `Delivery ${sgd(settings.deliveryFee)}`} · Min S$${settings.minimumOrder}`}</span>
-          <ChevronDown size={14} className="shrink-0" />
-        </p>
+      <button onClick={() => setOpen((v) => !v)} className="flex min-w-0 items-center text-left">
+        <span className="min-w-0">
+          <span className="block text-[15px] font-extrabold leading-tight text-[#1f1f1f] md:text-[17px]">{pickup ? 'Store pickup' : 'Delivery today'}</span>
+          <span className="flex items-center gap-0.5 truncate text-xs text-[#666] md:text-[12.5px]">
+            <span className="truncate">{pickup ? (pickupSelection?.hubName ?? 'Choose a pickup hub') : `${settings.deliveryFee === 0 ? 'Free delivery' : `Delivery ${sgd(settings.deliveryFee)}`} · Min S$${settings.minimumOrder}`}</span>
+            <ChevronDown size={14} className={`shrink-0 transition ${open ? 'rotate-180' : ''}`} />
+          </span>
+        </span>
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-3 w-72 rounded-2xl border border-line bg-white p-2 shadow-xl">
-          {[['ONLINE_DELIVERY', Truck, 'Online delivery', 'Express or scheduled, today or tomorrow'], ['STORE_PICKUP', Store, 'Store pickup', 'Free · ready in minutes at our hubs']].map(([k, Icon, t, s]) => (
-            <button key={k} onClick={() => { setMode(k); setOpen(false); }} className={`flex w-full items-center gap-3 rounded-xl p-3 text-left ${mode === k ? 'bg-brand-soft' : 'hover:bg-[#f7f7f7]'}`}>
-              <Icon size={20} className={mode === k ? 'text-brand' : 'text-muted'} />
-              <span><span className="block text-sm font-bold">{t}</span><span className="text-xs text-muted">{s}</span></span>
-            </button>
-          ))}
+        <div className="absolute left-0 top-full z-50 mt-3 w-80 rounded-2xl border border-line bg-white p-2 shadow-[0_12px_32px_rgba(0,0,0,0.12)]">
+          <p className="px-3 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-wider text-muted">How do you want your order?</p>
+          {[['ONLINE_DELIVERY', Truck, 'Online delivery', 'Express or scheduled, today or tomorrow'], ['STORE_PICKUP', Store, 'Store pickup', 'Free · ready in minutes at our hubs']].map(([k, Icon, t, s]) => {
+            const on = mode === k;
+            return (
+              <button key={k} onClick={() => { setMode(k); setOpen(false); }} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition ${on ? 'border-brand/40 bg-brand-soft' : 'border-transparent hover:bg-[#f7f7f7]'}`}>
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${on ? 'bg-brand text-white' : 'bg-[#f1f1f1] text-[#666]'}`}><Icon size={19} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-extrabold leading-tight text-ink">{t}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted">{s}</span>
+                </span>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-brand bg-brand text-white' : 'border-[#d4d4d4]'}`}>{on && <Check size={12} strokeWidth={3.5} />}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -63,7 +73,7 @@ function SearchBox({ autoFocus, onDone }) {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) go(`/search?q=${encodeURIComponent(q.trim())}`); }} className="relative w-full">
-      <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#444]" />
+      <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-[#777]" />
       <input
         value={q}
         autoFocus={autoFocus}
@@ -71,10 +81,10 @@ function SearchBox({ autoFocus, onDone }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         aria-label="Search"
-        className="peer h-12 w-full rounded-xl border border-[#efefef] bg-[#f8f8f8] pl-11 pr-4 text-sm outline-none transition focus:border-[#ddd] focus:bg-white"
+        className="peer h-12 w-full rounded-xl border border-[#efefef] bg-[#f8f8f8] pl-12 pr-5 text-sm outline-none transition focus:border-[#d6d6d6] focus:bg-white focus:shadow-[0_4px_16px_rgba(0,0,0,0.06)]"
       />
       {!q && (
-        <span className="pointer-events-none absolute left-11 top-1/2 -translate-y-1/2 overflow-hidden text-sm text-[#828282]">
+        <span className="pointer-events-none absolute left-12 top-1/2 -translate-y-1/2 overflow-hidden text-sm text-[#828282]">
           Search “<span key={hint % hints.length} className="inline-block animate-rise">{hints[hint % hints.length]}</span>”
         </span>
       )}
@@ -109,8 +119,8 @@ function Notifications() {
   useClickOutside(ref, () => setOpen(false));
   return (
     <div ref={ref} className="relative">
-      <button aria-label="Notifications" onClick={() => setOpen((v) => !v)} className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#f4f4f4]">
-        <Bell size={20} />
+      <button aria-label="Notifications" onClick={() => setOpen((v) => !v)} className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#333] transition hover:bg-[#f4f4f4]">
+        <Bell size={19} />
         {announcements.length > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full border-2 border-white bg-alert" />}
       </button>
       {open && (
@@ -132,10 +142,14 @@ function AccountMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useClickOutside(ref, () => setOpen(false));
-  if (!user) return <Link to="/login" className="hidden px-3 text-[17px] font-medium text-[#333] md:block">Login</Link>;
+  if (!user) return <Link to="/login" className="hidden px-2 text-[16px] font-semibold text-[#333] transition hover:text-ink md:block">Login</Link>;
+  const initial = (profile?.fullName || 'A').trim().charAt(0).toUpperCase();
   return (
     <div ref={ref} className="relative hidden md:block">
-      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-1 px-3 text-[17px] font-medium text-[#333]">Account <ChevronDown size={16} /></button>
+      <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 px-2 text-[16px] font-semibold text-[#333] transition hover:text-ink">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-[13px] font-extrabold text-brand">{initial}</span>
+        Account <ChevronDown size={15} className={`transition ${open ? 'rotate-180' : ''}`} />
+      </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-3 w-60 rounded-2xl border border-line bg-white p-2 shadow-xl">
           <p className="px-3 pb-2 pt-1 text-sm font-extrabold">{profile?.fullName || 'My Account'}<span className="block text-xs font-normal text-muted">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : ''}</span></p>
@@ -153,20 +167,20 @@ function Header({ onOpenCart }) {
   const { totals, user } = useShop();
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
-    <header className="sticky top-0 z-40 border-b border-[#eee] bg-white">
+    <header className="sticky top-0 z-40 border-b border-[#eee] bg-white/95 shadow-[0_1px_12px_rgba(0,0,0,0.04)] backdrop-blur">
       <div className="flex h-[72px] items-center gap-3 px-4 md:h-20 md:gap-0 md:px-0">
         <Link to="/" className="flex h-full shrink-0 items-center md:w-44 md:justify-center md:border-r md:border-[#eee]"><Logo className="h-9 md:h-12" /></Link>
-        <div className="min-w-0 flex-1 md:w-60 md:flex-none md:px-6"><DeliveryPicker /></div>
-        <div className="hidden flex-1 md:block"><SearchBox /></div>
-        <div className="flex items-center gap-1 md:gap-2 md:px-6">
+        <div className="min-w-0 flex-1 md:shrink-0 md:flex-none md:px-8"><DeliveryPicker /></div>
+        <div className="hidden flex-1 md:block md:max-w-3xl"><SearchBox /></div>
+        <div className="flex items-center gap-1 md:ml-auto md:gap-4 md:pl-6 md:pr-6">
           <Notifications />
           <AccountMenu />
           <Link to={user ? '/account' : '/login'} aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f4f4f4] md:hidden"><User size={20} /></Link>
-          <button onClick={onOpenCart} className={`hidden h-12 items-center gap-2 rounded-lg px-3 text-white transition md:flex ${totals.itemCount ? 'bg-brand hover:bg-brand-dark' : 'bg-[#e8e8e8] text-[#666]'}`}>
-            <ShoppingCart size={22} className={totals.itemCount ? '' : 'text-[#666]'} />
+          <button onClick={onOpenCart} className={`hidden h-12 items-center gap-2.5 rounded-xl px-4 transition md:flex ${totals.itemCount ? 'bg-brand text-white hover:bg-brand-dark' : 'bg-[#f1f1f1] text-[#555] hover:bg-[#e8e8e8]'}`}>
+            <ShoppingCart size={20} />
             {totals.itemCount ? (
-              <span className="text-left text-[13px] font-extrabold leading-tight">{totals.itemCount} item{totals.itemCount > 1 ? 's' : ''}<br />{sgd(totals.subtotal)}</span>
-            ) : <span className="font-extrabold text-[#666]">My Cart</span>}
+              <span className="text-left leading-tight"><span className="block text-[12px] font-bold">{totals.itemCount} item{totals.itemCount > 1 ? 's' : ''}</span><span className="block text-[13px] font-extrabold">{sgd(totals.subtotal)}</span></span>
+            ) : <span className="text-sm font-extrabold">My Cart</span>}
           </button>
         </div>
       </div>
@@ -187,19 +201,27 @@ function Header({ onOpenCart }) {
 
 function Footer() {
   return (
-    <footer className="mt-16 border-t border-line bg-white pb-28 pt-12 md:pb-12">
+    <footer className="mt-16 border-t border-line bg-white pb-28 pt-12 md:pb-5">
       <div className="mx-auto max-w-[1280px] px-4">
         <div className="max-w-md">
           <div>
             <h4 className="text-lg font-extrabold">Useful links</h4>
             <ul className="mt-4 grid grid-cols-2 gap-y-2.5 text-sm text-[#666]">
-              {[['/offers', 'Offers'], ['/orders', 'My orders'], ['/wishlist', 'Wishlist'], ['/account', 'Loyalty points'], ['/categories', 'All categories'], ['/terms', 'Terms & privacy']].map(([to, l]) => <li key={to}><Link to={to} className="hover:text-ink">{l}</Link></li>)}
+              {[['/offers', 'Offers'], ['/orders', 'My orders'], ['/wishlist', 'Wishlist'], ['/account', 'Loyalty points'], ['/categories', 'All categories']].map(([to, l]) => <li key={to}><Link to={to} className="hover:text-ink">{l}</Link></li>)}
             </ul>
           </div>
         </div>
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
-          <Logo className="h-10" />
-          <p className="text-xs text-[#888]">© {new Date().getFullYear()} Lowest Price SG Mart · All prices in SGD</p>
+        <div className="mt-10 flex flex-col gap-6 border-t border-line pt-8 md:flex-row md:items-end md:justify-between">
+          <div className="flex flex-col gap-2.5">
+            <Logo className="h-11 self-start" />
+            <p className="text-xs text-[#888]">© {new Date().getFullYear()} Lowest Price SG Mart · All prices in SGD</p>
+          </div>
+          <div className="flex flex-col gap-1.5 md:items-end md:text-right">
+            <Link to="/terms" className="group inline-flex items-center gap-1.5 self-start text-sm font-semibold text-[#666] transition hover:text-ink md:self-end">
+              Terms &amp; Conditions
+            </Link>
+            <p className="text-xs text-[#888]">These Terms and Conditions are governed by the laws of Singapore</p>
+          </div>
         </div>
       </div>
     </footer>
