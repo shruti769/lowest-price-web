@@ -1,6 +1,6 @@
 // Ports of the customer app's LivePickup + DeliverySlotPicker, using the same tables/RPCs.
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, Navigation, Phone, ShoppingBag, Wifi, Zap } from 'lucide-react';
+import { Check, CheckCircle2, ChevronRight, Clock, MapPin, Navigation, Phone, ShoppingBag, Store, Timer, Wifi, Zap } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useShop } from '../store/ShopContext';
 import { ProductShelf } from './Shelves';
@@ -98,55 +98,79 @@ export function PickupPicker({ showProducts = false }) {
 
   return (
     <div className="space-y-10">
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <div className="card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg font-bold text-brown">{hub.name}</h3>
-            <span className={`rounded px-2 py-1 text-xs font-bold ${open ? 'bg-[#91f5a5] text-[#006c30]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}>{open ? 'OPEN NOW' : 'CLOSED'}</span>
-          </div>
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><Clock size={14} /> Ready in {hub.ready_minutes} min</p>
-          {hub.address && <p className="mt-2 text-sm text-muted">{hub.address}</p>}
-          <div className="mt-4 flex gap-3">
-            <a href={hub.phone ? `tel:${hub.phone}` : undefined} className={`btn-ghost flex-1 py-2.5 ${!hub.phone ? 'pointer-events-none opacity-40' : ''}`}><Phone size={16} /> Call</a>
-            <a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hub.address)}`} className="btn-primary flex-1 py-2.5"><Navigation size={16} /> Directions</a>
-          </div>
-          {hub.features?.length > 0 && (
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              {hub.features.map((f) => {
-                const Icon = /wifi/i.test(f) ? Wifi : /24|hour/i.test(f) ? Clock : ShoppingBag;
-                return <p key={f} className="flex items-center gap-2 text-sm text-brown"><Icon size={16} className="text-brand" /> <span className="flex-1">{f}</span> <CheckCircle2 size={14} className="text-[#008236]" /></p>;
-              })}
+      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
+        {/* selected hub */}
+        <div className="overflow-hidden rounded-3xl border border-line bg-white shadow-[0_6px_24px_-12px_rgba(15,23,42,0.18)]">
+          <div className="relative overflow-hidden bg-gradient-to-br from-[#fff4cc] via-[#ffe9a3] to-[#ffd76a] px-6 pb-6 pt-5">
+            <img src="/img/card-store.svg" alt="" className="pointer-events-none absolute -bottom-3 right-3 w-32 drop-shadow-lg sm:w-36" />
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${open ? 'bg-white text-[#0a7a2a]' : 'bg-white text-[#b91c1c]'}`}>
+              <span className={`h-2 w-2 rounded-full ${open ? 'animate-pulse bg-[#16a34a]' : 'bg-[#dc2626]'}`} />{open ? 'Open now' : 'Closed'}
+            </span>
+            <h3 className="mt-3 max-w-[65%] text-2xl font-extrabold leading-tight text-ink">{hub.name}</h3>
+            <div className="mt-3 flex max-w-[65%] flex-wrap gap-2 text-[13px] font-semibold text-[#5c4300]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1"><Timer size={14} /> Ready in {hub.ready_minutes} min</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1">No delivery fee</span>
             </div>
-          )}
+          </div>
+          <div className="p-6">
+            {hub.address && <p className="flex items-start gap-2 text-sm text-[#555]"><MapPin size={16} className="mt-0.5 shrink-0 text-brand" /> {hub.address}</p>}
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <a href={hub.phone ? `tel:${hub.phone}` : undefined} className={`flex h-12 items-center justify-center gap-2 rounded-xl border border-line font-bold text-ink transition hover:bg-[#f6f6f6] ${!hub.phone ? 'pointer-events-none opacity-40' : ''}`}><Phone size={17} /> Call</a>
+              <a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hub.address)}`} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-brand font-bold text-white transition hover:bg-brand-dark"><Navigation size={17} /> Directions</a>
+            </div>
+            {hub.features?.length > 0 && (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {hub.features.map((f) => {
+                  const Icon = /wifi/i.test(f) ? Wifi : /24|hour/i.test(f) ? Clock : ShoppingBag;
+                  return <span key={f} className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1.5 text-[13px] font-semibold text-[#14532d]"><Icon size={14} className="text-brand" /> {f} <CheckCircle2 size={14} className="text-[#008236]" /></span>;
+                })}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="card p-5">
-          <h3 className="title-underline text-base font-extrabold uppercase">Pickup timing</h3>
-          <div className="mt-4 flex flex-wrap gap-2">
+
+        {/* pickup timing + other hubs */}
+        <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.18)]">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eaf2fe] text-[#1a73e8]"><Clock size={20} /></span>
+            <div>
+              <h3 className="text-lg font-extrabold leading-tight">Pickup timing</h3>
+              <p className="text-xs text-muted">Choose when you'll collect your order</p>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
             {open && hub.asap_enabled && (
-              <button onClick={() => choose({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt: null, asap: true })} className={`rounded-full border px-4 py-2 text-sm font-semibold ${selectedSlot === 'ASAP' ? 'border-brand bg-brand text-white' : 'border-line text-muted hover:border-brand'}`}>ASAP</button>
+              <button onClick={() => choose({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt: null, asap: true })} className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition ${selectedSlot === 'ASAP' ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`}>
+                {selectedSlot === 'ASAP' ? <Check size={15} strokeWidth={3} /> : <Zap size={15} className="text-[#f59e0b]" />} ASAP · {hub.ready_minutes} min
+              </button>
             )}
             {slots.map((x) => {
               const iso = slotISO(x.time);
               const full = (usage[iso] ?? 0) >= x.capacity;
               const on = selectedSlot === iso;
               return (
-                <button key={x.time} disabled={full} onClick={() => choose({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt: iso, asap: false })} className={`rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40 ${on ? 'border-brand bg-brand text-white' : 'border-line text-muted hover:border-brand'}`}>
-                  Today, {new Date(iso).toLocaleTimeString('en-SG', { timeZone: SG, hour: 'numeric', minute: '2-digit' })}{full ? ' · Full' : ''}
+                <button key={x.time} disabled={full} onClick={() => choose({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt: iso, asap: false })} className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${on ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`}>
+                  {on && <Check size={15} strokeWidth={3} />}Today, {new Date(iso).toLocaleTimeString('en-SG', { timeZone: SG, hour: 'numeric', minute: '2-digit' })}{full ? ' · Full' : ''}
                 </button>
               );
             })}
           </div>
-          {!slots.length && !(open && hub.asap_enabled) && <p className="mt-3 text-sm text-muted">No pickup times available today.</p>}
+          {!slots.length && !(open && hub.asap_enabled) && <p className="mt-3 rounded-xl bg-[#f7f7f7] p-3 text-sm text-muted">No pickup times available today.</p>}
           {data.hubs.length > 1 && (
             <>
-              <h4 className="mt-6 text-xs font-bold uppercase tracking-wider text-muted">Other hubs</h4>
-              <div className="mt-2 space-y-2">
-                {data.hubs.filter((h) => h.id !== hub.id).map((h) => (
-                  <button key={h.id} onClick={() => { setHubId(h.id); choose(null); }} className="flex w-full items-center justify-between rounded-xl border border-[#d9e6ff] p-3 text-left hover:border-brand">
-                    <span><span className="block text-sm font-semibold text-brown">{h.name}</span><span className="text-xs text-muted">{h.address}</span></span>
-                    <span className={`text-[10px] font-bold ${hubOpen(h, now) ? 'text-[#006c30]' : 'text-[#b91c1c]'}`}>{hubOpen(h, now) ? 'OPEN' : 'CLOSED'}</span>
-                  </button>
-                ))}
+              <h4 className="mt-7 text-xs font-bold uppercase tracking-wider text-muted">Other hubs</h4>
+              <div className="mt-3 space-y-2">
+                {data.hubs.filter((h) => h.id !== hub.id).map((h) => {
+                  const hOpen = hubOpen(h, now);
+                  return (
+                    <button key={h.id} onClick={() => { setHubId(h.id); choose(null); }} className="group flex w-full items-center gap-3 rounded-2xl border border-line p-3 text-left transition hover:border-brand hover:bg-brand-soft/40">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff4cc] text-[#b7791f]"><Store size={19} /></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-ink">{h.name}</span><span className="block truncate text-xs text-muted">{h.address}</span></span>
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${hOpen ? 'bg-[#dcfce7] text-[#15803d]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}><span className={`h-1.5 w-1.5 rounded-full ${hOpen ? 'bg-[#16a34a]' : 'bg-[#dc2626]'}`} />{hOpen ? 'Open' : 'Closed'}</span>
+                      <ChevronRight size={18} className="shrink-0 text-[#aaa] transition group-hover:translate-x-0.5 group-hover:text-brand" />
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}

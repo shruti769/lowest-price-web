@@ -10,7 +10,7 @@ export function SectionHeader({ eyebrow, title, subtitle, to, linkLabel = 'see a
         <h2 className="text-xl font-extrabold text-[#1f1f1f] md:text-2xl">{title}</h2>
         {(subtitle || eyebrow) && <p className="mt-0.5 text-xs text-muted md:text-sm">{subtitle || eyebrow}</p>}
       </div>
-      {to && <Link to={to} className="shrink-0 text-sm font-bold text-brand hover:underline md:text-base">{linkLabel}</Link>}
+      {to && <Link to={to} className="group inline-flex shrink-0 items-center gap-0.5 text-sm font-bold text-brand md:text-base">{linkLabel}<ChevronRight size={18} className="transition group-hover:translate-x-0.5" /></Link>}
     </div>
   );
 }
@@ -41,22 +41,28 @@ export function ProductGrid({ products, dense }) {
   );
 }
 
+// Transparent cut-outs (PNG/WebP/SVG) stand on the tile like product packs; regular photos fill the tile.
+const isCutout = (url) => /\.(png|webp|svg)(\?|#|$)/i.test(url || '');
+
 export function CategoryTiles({ categories, limit }) {
   const list = limit ? categories.slice(0, limit) : categories;
   return (
-    <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6 lg:grid-cols-10">
-      {list.map((c) => (
-        <Link key={c.id} to={`/category/${c.id}`} className="group text-center">
-          <div className="flex aspect-[0.9] items-center justify-center overflow-hidden rounded-xl bg-[#eaf4fb] transition group-hover:shadow-md">
-            {c.imageUrl ? (
-              <img src={c.imageUrl} alt="" loading="lazy" className="h-[85%] w-[85%] rounded-lg object-cover transition duration-300 group-hover:scale-110" />
-            ) : (
-              <span className="text-2xl font-extrabold text-brand">{c.name.slice(0, 1)}</span>
-            )}
-          </div>
-          <p className="mt-1.5 line-clamp-2 text-[11px] font-semibold leading-tight text-[#1f1f1f] md:text-xs">{c.name}</p>
-        </Link>
-      ))}
+    <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-6 md:grid-cols-8 md:gap-x-5 lg:grid-cols-10">
+      {list.map((c) => {
+        const cutout = isCutout(c.imageUrl);
+        return (
+          <Link key={c.id} to={`/category/${c.id}`} className="group text-center">
+            <div className={`relative flex aspect-square justify-center overflow-hidden rounded-[18px] bg-gradient-to-b from-[#f4f9fe] to-[#e2eefb] transition duration-200 group-hover:shadow-[0_12px_24px_-14px_rgba(26,115,232,0.55)] ${cutout ? 'items-end px-2 pt-3' : 'items-center p-1.5'}`}>
+              {c.imageUrl ? (
+                <img src={c.imageUrl} alt="" loading="lazy" className={`transition duration-300 group-hover:-translate-y-1 group-hover:scale-105 ${cutout ? 'h-[92%] w-full object-contain object-bottom drop-shadow-[0_6px_6px_rgba(15,23,42,0.18)]' : 'h-full w-full rounded-[14px] object-cover'}`} />
+              ) : (
+                <span className="self-center text-3xl font-extrabold text-[#1a73e8]">{c.name.slice(0, 1)}</span>
+              )}
+            </div>
+            <p className="mt-2.5 line-clamp-2 px-0.5 text-[12px] font-medium leading-snug text-[#1f1f1f] md:text-[15px]">{c.name}</p>
+          </Link>
+        );
+      })}
     </div>
   );
 }

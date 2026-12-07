@@ -169,7 +169,7 @@ function Header({ onOpenCart }) {
   const location = useLocation();
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
-    <header className="sticky top-0 z-40 border-b border-[#eee] bg-white/95 shadow-[0_1px_12px_rgba(0,0,0,0.04)] backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-[#e3e3e3] bg-white shadow-[0_4px_16px_-6px_rgba(15,23,42,0.12)]">
       <div className="flex h-[72px] items-center gap-3 px-4 md:h-20 md:gap-0 md:px-0">
         <Link to="/" className="flex h-full shrink-0 items-center md:w-44 md:justify-center md:border-r md:border-[#eee]"><Logo className="h-9 md:h-12" /></Link>
         <div className="min-w-0 flex-1 md:shrink-0 md:flex-none md:px-8"><DeliveryPicker /></div>
