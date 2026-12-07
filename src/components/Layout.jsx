@@ -142,7 +142,8 @@ function AccountMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useClickOutside(ref, () => setOpen(false));
-  if (!user) return <Link to="/login" className="hidden px-2 text-[16px] font-semibold text-[#333] transition hover:text-ink md:block">Login</Link>;
+  const location = useLocation();
+  if (!user) return <Link to="/login" state={{ background: location }} className="hidden px-2 text-[16px] font-semibold text-[#333] transition hover:text-ink md:block">Login</Link>;
   const initial = (profile?.fullName || 'A').trim().charAt(0).toUpperCase();
   return (
     <div ref={ref} className="relative hidden md:block">
@@ -165,6 +166,7 @@ function AccountMenu() {
 
 function Header({ onOpenCart }) {
   const { totals, user } = useShop();
+  const location = useLocation();
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
     <header className="sticky top-0 z-40 border-b border-[#eee] bg-white/95 shadow-[0_1px_12px_rgba(0,0,0,0.04)] backdrop-blur">
@@ -175,7 +177,7 @@ function Header({ onOpenCart }) {
         <div className="flex items-center gap-1 md:ml-auto md:gap-4 md:pl-6 md:pr-6">
           <Notifications />
           <AccountMenu />
-          <Link to={user ? '/account' : '/login'} aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f4f4f4] md:hidden"><User size={20} /></Link>
+          <Link to={user ? '/account' : '/login'} state={user ? undefined : { background: location }} aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f4f4f4] md:hidden"><User size={20} /></Link>
           <button onClick={onOpenCart} className={`hidden h-12 items-center gap-2.5 rounded-xl px-4 transition md:flex ${totals.itemCount ? 'bg-brand text-white hover:bg-brand-dark' : 'bg-[#f1f1f1] text-[#555] hover:bg-[#e8e8e8]'}`}>
             <ShoppingCart size={20} />
             {totals.itemCount ? (
@@ -280,7 +282,7 @@ export default function Layout() {
     <div className="flex min-h-screen flex-col">
       <Header onOpenCart={openCart} />
       <main className="flex-1"><Outlet /></main>
-      {!['/login', '/checkout'].some((p) => pathname.startsWith(p)) && <Footer />}
+      {!pathname.startsWith('/checkout') && <Footer />}
       <MobileCartBar onOpenCart={openCart} />
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
       <Toast />

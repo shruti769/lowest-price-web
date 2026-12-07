@@ -57,3 +57,8 @@ body {
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .animate-rise { animation: rise .25s ease-out both; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.animate-float { animation: float 4s ease-in-out infinite; }
+.animate-float-slow { animation: float 5.5s ease-in-out infinite; animation-delay: -1.5s; }
+.animate-float-late { animation: float 4.8s ease-in-out infinite; animation-delay: -3s; }
+@media (prefers-reduced-motion: reduce) { .animate-float, .animate-float-slow, .animate-float-late { animation: none; } }

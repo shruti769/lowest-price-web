@@ -1,4 +1,4 @@
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { Bike, ChevronRight, FileText, ShoppingBag, Store, Timer, X } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { voucherDiscount, voucherEligibility } from '../lib/catalogue';
@@ -15,7 +15,8 @@ export default function CartPanel({ onClose }) {
   const voucher = vouchers.find((v) => v.code === voucherCode);
   const eligibleVoucher = voucher && voucherEligibility(voucher, totals.subtotal).eligible ? voucher : undefined;
   const saved = cart.reduce((n, l) => n + (l.oldPrice ? (l.oldPrice - l.price) * l.quantity : 0), 0);
-  const go = (to) => { onClose?.(); navigate(to); };
+  const location = useLocation();
+  const go = (to, state) => { onClose?.(); navigate(to, { state }); };
   const toMin = settings.minimumOrder - totals.subtotal;
 
   return (
@@ -83,7 +84,7 @@ export default function CartPanel({ onClose }) {
             </div>
           </div>
           <div className="bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-            <button onClick={() => go(user ? '/checkout' : '/login?next=/checkout')} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark">
+            <button onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark">
               <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(totals.total - voucherDiscount(eligibleVoucher, totals.subtotal))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Total</span></span>
               <span className="flex items-center gap-1 font-extrabold">{user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
             </button>

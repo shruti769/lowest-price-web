@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Heart, Share2, ShieldCheck, Star, Store, Truck } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { supabase } from '../lib/supabase';
@@ -33,11 +33,12 @@ function Stars({ value, size = 16 }) {
 
 function ReviewForm({ productId, onSaved }) {
   const { user, profile } = useShop();
+  const location = useLocation();
   const [rating, setRating] = useState(5);
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  if (!user) return <p className="text-sm text-muted"><Link to="/login" className="font-bold text-brand">Sign in</Link> to write a review.</p>;
+  if (!user) return <p className="text-sm text-muted"><Link to="/login" state={{ background: location }} className="font-bold text-brand">Sign in</Link> to write a review.</p>;
   const submit = async (e) => {
     e.preventDefault();
     const name = (profile?.fullName || user.user_metadata?.full_name || user.user_metadata?.fullName || '').trim();
