@@ -88,6 +88,7 @@ export default function Home() {
       <PromoCards />
 
       <section>
+        <SectionHeader title="Shop by Category" to="/categories" linkLabel="See All" />
         {loading ? <Skeleton count={6} /> : <CategoryTiles categories={catalogue.categories} limit={20} />}
       </section>
 

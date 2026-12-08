@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Bike, MapPin, ShieldCheck, Store } from 'lucide-react';
+import { Bike, MapPin, Store } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { sgd } from '../lib/format';
 
@@ -34,7 +34,6 @@ const SECTIONS = [
   ['requirements', 'Delivery requirements'],
   ['account', 'Creating an account'],
   ['pickup', 'In-store pick up'],
-  ['privacy', 'Privacy policy'],
 ];
 
 function Section({ id, title, children }) {
@@ -79,7 +78,7 @@ export default function TermsPage() {
             </p>
             <p>
               By accessing and using the Platform, you agree that you have read, understood and accepted the Terms and consent to the processing of your
-              personal data in accordance with the terms set out in the <a href="#privacy" className="font-semibold text-brand">Privacy Statement</a>.
+              personal data in accordance with the terms set out in the <Link to="/privacy" className="font-semibold text-brand">Privacy Policy</Link>.
               If you do not agree with the Terms, please do not access or use the Platform, or the Services.
             </p>
           </Section>
@@ -179,12 +178,6 @@ export default function TermsPage() {
               <li>When you reach our store, match the order ID to make sure it is the correct one, then pick up your order and complete it in the app.</li>
             </ol>
             <p className="rounded-xl bg-[#fff7e6] p-4 text-sm font-semibold text-[#8a5a00]">Note: there is no minimum order amount for pick up orders.</p>
-          </Section>
-
-          <Section id="privacy" title="Privacy policy">
-            {settings.privacyText
-              ? <p className="whitespace-pre-line">{settings.privacyText}</p>
-              : <p className="flex gap-2"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-brand" />Our privacy policy will be published here soon.</p>}
           </Section>
 
           <p className="border-t border-line pt-6 text-sm text-muted">

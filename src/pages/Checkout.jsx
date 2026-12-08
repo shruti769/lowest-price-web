@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ArrowRight, Banknote, Check, CheckCircle2, Crown, HandHeart, Home as HomeIcon, Leaf, Loader2, QrCode, Store } from 'lucide-react';
+import { ArrowRight, Banknote, Check, CheckCircle2, Crown, HandHeart, Home as HomeIcon, Leaf, Loader2, MapPin, QrCode, Store } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { bookOrder, quoteRetail } from '../lib/account';
 import { fetchActiveVouchers, voucherEligibility } from '../lib/catalogue';
 import { DeliverySlotPicker, PickupPicker } from '../components/Fulfillment';
 import Summary from '../components/Summary';
+import AddressMap from '../components/AddressMap';
+import { isInSingapore, postalCodeIn, withPostalCode } from '../lib/deliveryLocation';
 import { readJSON, sgd, writeJSON } from '../lib/format';
 
 function Steps({ current }) {
@@ -56,7 +58,9 @@ export default function Checkout() {
   const { user, authReady, cart, totals, mode, setMode, pickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
   const pickup = mode === 'STORE_PICKUP';
   const [step, setStep] = useState(0);
-  const [details, setDetails] = useState(() => readJSON('lpsg:checkout-details', { line1: '', line2: '', deliveryInstructions: '', deliverySlot: '' }));
+  // pin: the map location ({ latitude, longitude }); sent with the order so the rider can navigate to it.
+  const [details, setDetails] = useState(() => ({ pin: null, ...readJSON('lpsg:checkout-details', { line1: '', line2: '', deliveryInstructions: '', deliverySlot: '' }) }));
+  const [mapSuggestion, setMapSuggestion] = useState(null);
   useEffect(() => { writeJSON('lpsg:checkout-details', details); }, [details]);
   const [slot, setSlot] = useState(null);
   const [plasticFree, setPlasticFree] = useState(true);
@@ -143,7 +147,7 @@ export default function Checkout() {
         status: 'ACTIVE',
         total: verified.total,
         source: 'web',
-        ...(pickup ? {} : { deliveryAddress: address, deliverySlot: slotId, deliveryInstructions: details.deliveryInstructions }),
+        ...(pickup ? {} : { deliveryAddress: address, deliverySlot: slotId, deliveryInstructions: details.deliveryInstructions, deliveryLocation: isInSingapore(details.pin) ? details.pin : null }),
       };
       const booking = await bookOrder({ requestKey, order, voucher: eligibleVoucher?.code ?? '', points, pickup: pickup ? pickupSelection : null });
       if (booking?.status === 'CANCELLED') { localStorage.removeItem(pendingKey); throw new Error('Reservation expired. Review checkout and try again.'); }
@@ -179,6 +183,25 @@ export default function Checkout() {
                   <div className="card border-blush-line bg-blush/50 p-5">
                     <span className="rounded bg-brand px-2 py-0.5 text-[10px] font-extrabold text-white">HOME</span>
                     <div className="mt-3 grid gap-3">
+                      <AddressMap
+                        pin={details.pin}
+                        postalCode={postalCodeIn(details.line2)}
+                        onPinChange={(pin) => setDetails((d) => ({ ...d, pin }))}
+                        onAddressFound={(found) => {
+                          setMapSuggestion(found);
+                          // Fill an empty form straight away; otherwise offer it, so typed details are never overwritten.
+                          if (found) setDetails((d) => (!d.line1.trim() && !d.line2.trim() ? { ...d, line1: found.street, line2: withPostalCode('', found.postalCode) } : d));
+                        }}
+                      />
+                      {mapSuggestion && (mapSuggestion.street !== details.line1.trim() || (!!mapSuggestion.postalCode && mapSuggestion.postalCode !== postalCodeIn(details.line2))) && (
+                        <button
+                          type="button"
+                          onClick={() => { setDetails((d) => ({ ...d, line1: mapSuggestion.street || d.line1, line2: mapSuggestion.postalCode ? withPostalCode(d.line2, mapSuggestion.postalCode) : d.line2 })); setMapSuggestion(null); }}
+                          className="flex items-center gap-3 rounded-xl border border-brand bg-white p-3 text-left">
+                          <MapPin size={18} className="shrink-0 text-brand" />
+                          <span className="flex-1"><span className="block text-xs font-bold text-brand">Use the pinned address</span><span className="text-sm">{[mapSuggestion.street, mapSuggestion.postalCode && `Singapore ${mapSuggestion.postalCode}`].filter(Boolean).join(', ')}</span></span>
+                        </button>
+                      )}
                       <input value={details.line1} onChange={(e) => setDetails({ ...details, line1: e.target.value })} placeholder="Address line (block, street)" className="input bg-white" />
                       <input value={details.line2} onChange={(e) => setDetails({ ...details, line2: e.target.value })} placeholder="Unit and postal code" className="input bg-white" />
                       <textarea value={details.deliveryInstructions} onChange={(e) => setDetails({ ...details, deliveryInstructions: e.target.value })} rows={2} placeholder="Delivery instructions (optional): leave at door, ring bell…" className="input resize-none bg-white" />
