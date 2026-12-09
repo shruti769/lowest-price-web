@@ -278,11 +278,15 @@ export default function Layout() {
   const { pathname } = useLocation();
   const [cartOpen, setCartOpen] = useState(false);
   const navigate = useNavigate();
+  const { settings } = useShop();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const openCart = () => (window.innerWidth < 768 ? navigate('/cart') : setCartOpen(true));
   return (
     <div className="flex min-h-screen flex-col">
       <Header onOpenCart={openCart} />
+      {!settings.storeIsOpen && (
+        <div role="status" className="bg-[#fff0f0] px-4 py-2.5 text-center text-sm font-bold text-[#b42318]">Store is currently closed. You can browse, but orders are paused.</div>
+      )}
       <main className="flex-1"><Outlet /></main>
       {!pathname.startsWith('/checkout') && <Footer />}
       <MobileCartBar onOpenCart={openCart} />

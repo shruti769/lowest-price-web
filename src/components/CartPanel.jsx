@@ -84,9 +84,9 @@ export default function CartPanel({ onClose }) {
             </div>
           </div>
           <div className="bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-            <button onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark">
+            <button disabled={!settings.storeIsOpen} onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50">
               <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(totals.total - voucherDiscount(eligibleVoucher, totals.subtotal))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Total</span></span>
-              <span className="flex items-center gap-1 font-extrabold">{user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
+              <span className="flex items-center gap-1 font-extrabold">{!settings.storeIsOpen ? 'Store closed' : user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
             </button>
             <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-muted"><Bike size={12} /> Final total confirmed by the store at checkout</p>
           </div>

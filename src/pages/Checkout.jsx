@@ -55,7 +55,7 @@ function Success({ order }) {
 }
 
 export default function Checkout() {
-  const { user, authReady, cart, totals, mode, setMode, pickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
+  const { settings, user, authReady, cart, totals, mode, setMode, pickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
   const pickup = mode === 'STORE_PICKUP';
   const [step, setStep] = useState(0);
   // pin: the map location ({ latitude, longitude }); sent with the order so the rider can navigate to it.
@@ -263,7 +263,8 @@ export default function Checkout() {
                 <button disabled={quoteBusy || (!points && !maxPoints)} onClick={() => setPoints(points ? 0 : maxPoints)} className="rounded-lg border border-brand px-3 py-2 text-sm font-bold text-brand disabled:border-line disabled:text-muted">{points ? 'Remove' : 'Redeem'}</button>
               </div>
               {placeError && <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm font-semibold text-[#991b1b]">{placeError}</div>}
-              <button disabled={placing || quoteBusy || !verified} onClick={placeOrder} className="btn-primary w-full py-4 text-base">
+              {!settings.storeIsOpen && <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm font-semibold text-[#991b1b]">Store is currently closed. Orders are paused, please try again later.</div>}
+              <button disabled={placing || quoteBusy || !verified || !settings.storeIsOpen} onClick={placeOrder} className="btn-primary w-full py-4 text-base">
                 {placing ? <><Loader2 className="animate-spin" size={18} /> Placing order…</> : <>Place order{total != null ? ` · ${sgd(total)}` : ''}</>}
               </button>
             </>

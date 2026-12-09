@@ -89,7 +89,7 @@ export default function Home() {
 
       <section>
         <SectionHeader title="Shop by Category" to="/categories" linkLabel="See All" />
-        {loading ? <Skeleton count={6} /> : <CategoryTiles categories={catalogue.categories} limit={20} />}
+        {loading ? <Skeleton count={6} /> : <CategoryTiles categories={catalogue.categories.filter((c) => c.showOnHome)} limit={20} />}
       </section>
 
       {mode === 'STORE_PICKUP' && (
