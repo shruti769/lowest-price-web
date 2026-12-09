@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, ChevronRight, CircleDashed, ClipboardList, Loa
 import { useShop } from '../store/ShopContext';
 import { supabase } from '../lib/supabase';
 import { cancelRetailOrder, fetchMyOrders, fetchRetailOrder } from '../lib/account';
+import RiderLiveMap from '../components/RiderLiveMap';
 import { formatDate, sgd } from '../lib/format';
 
 const BADGE = {
@@ -153,6 +154,7 @@ export function OrderDetail() {
                 {RIDER_COPY[snap.deliveryStatus]}{snap.riderName && snap.deliveryStatus !== 'FINDING_RIDER' ? ` · ${snap.riderName}` : ''}
               </p>
             )}
+            {!cancelled && ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'RIDER_ARRIVED'].includes(snap?.deliveryStatus) && <RiderLiveMap orderId={id} />}
             {snap?.deliverySlot && <p className="mt-6 text-sm"><b>Delivery:</b> {snap.deliverySlot} SGT</p>}
             {snap?.deliveryAddress && <p className="mt-1 text-sm"><b>Address:</b> {snap.deliveryAddress}</p>}
             {snap?.pickup?.hubName && <p className="mt-1 text-sm"><b>Pickup:</b> {snap.pickup.hubName}</p>}

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ChevronRight, ClipboardList, Copy, Crown, FileText, Heart, LogOut, Pencil, Tag, Zap } from 'lucide-react';
+import { ChevronRight, ClipboardList, Copy, Crown, FileText, Headphones, Heart, LogOut, Pencil, Tag, Zap } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { voucherEligibility } from '../lib/catalogue';
 import { ProductGrid, ProductShelf, SectionHeader } from '../components/Shelves';
 import { sgd } from '../lib/format';
 import ProfileForm from '../components/ProfileForm';
+import AddressBook from '../components/AddressBook';
 
 export function AccountPage() {
   const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify } = useShop();
@@ -70,6 +71,7 @@ export function AccountPage() {
             ['/orders', ClipboardList, 'My orders', 'Track, reorder and view receipts'],
             ['/wishlist', Heart, 'Wishlist', `${wishlist.length} saved item${wishlist.length === 1 ? '' : 's'}`],
             ['/offers', Tag, 'Offers & vouchers', 'Codes and deals available now'],
+            ['/help', Headphones, 'Help & support', 'FAQs and chat with our team'],
             ['/terms', FileText, 'Terms & conditions', 'Delivery areas, fees and policies'],
           ].map(([to, Icon, title, sub]) => (
             <Link key={to} to={to} className="flex items-center gap-4 p-5 transition hover:bg-[#fafafa]">
@@ -84,6 +86,8 @@ export function AccountPage() {
           </button>
         </div>
       </div>
+
+      <AddressBook />
     </div>
   );
 }

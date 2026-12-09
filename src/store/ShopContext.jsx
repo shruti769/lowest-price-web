@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { fetchActiveVouchers, fetchHomepageSections, fetchSharedCatalogue, fetchStorefrontContent } from '../lib/catalogue';
 import { fetchLoyaltyWallet, fetchWishlistIds, profileFromUser, saveProfileDetails, setWishlisted } from '../lib/account';
 import { BCRS_DEPOSIT, readJSON, writeJSON } from '../lib/format';
+import { sanitizeAddresses } from '../lib/addressBook';
 
 const ShopContext = createContext(null);
 export const useShop = () => useContext(ShopContext);
@@ -160,6 +161,13 @@ export function ShopProvider({ children }) {
   const saveProfile = useCallback((details) => saveProfileDetails(details), []);
   useEffect(() => { try { localStorage.removeItem(KEYS.profile); } catch { /* storage unavailable */ } }, []);
 
+  // ---- saved addresses: same `saved_addresses` list the mobile app keeps on the account ----
+  const addresses = useMemo(() => sanitizeAddresses(user?.user_metadata?.saved_addresses), [user]);
+  const saveAddresses = useCallback(async (list) => {
+    const { error: e } = await supabase.auth.updateUser({ data: { saved_addresses: list } });
+    if (e) throw new Error('Could not save your addresses. Check your connection and try again.');
+  }, []);
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut({ scope: 'local' });
     setWishlist([]); setWallet(null);
@@ -178,6 +186,7 @@ export function ShopProvider({ children }) {
     wishlist, isWishlisted, toggleWishlist,
     wallet, refreshWallet,
     profile, saveProfile,
+    addresses, saveAddresses,
     toast, notify,
   };
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

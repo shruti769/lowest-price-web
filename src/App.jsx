@@ -11,6 +11,8 @@ import { OrderDetail, OrdersPage } from './pages/Orders';
 import { AccountPage, NotFound, OffersPage, WishlistPage } from './pages/Account';
 import TermsPage from './pages/Terms';
 import PrivacyPage from './pages/Privacy';
+import HelpPage from './pages/Help';
+import WholesalePage from './pages/Wholesale';
 
 // Login opens as a popup over the page the shopper was on (passed as `state.background`).
 // Opened directly (e.g. /login?next=/checkout), it shows over the home page.
@@ -37,6 +39,8 @@ function AppRoutes() {
           <Route path="offers" element={<OffersPage />} />
           <Route path="terms" element={<TermsPage />} />
           <Route path="privacy" element={<PrivacyPage />} />
+          <Route path="help" element={<HelpPage />} />
+          <Route path="wholesale" element={<WholesalePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

@@ -8,6 +8,7 @@ import { DeliverySlotPicker, PickupPicker } from '../components/Fulfillment';
 import Summary from '../components/Summary';
 import AddressMap from '../components/AddressMap';
 import { isInSingapore, postalCodeIn, withPostalCode } from '../lib/deliveryLocation';
+import { formatAddress, pinOf } from '../lib/addressBook';
 import { readJSON, sgd, writeJSON } from '../lib/format';
 
 function Steps({ current }) {
@@ -55,13 +56,24 @@ function Success({ order }) {
 }
 
 export default function Checkout() {
-  const { settings, user, authReady, cart, totals, mode, setMode, pickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
+  const { settings, user, authReady, addresses, cart, totals, mode, setMode, pickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
   const pickup = mode === 'STORE_PICKUP';
   const [step, setStep] = useState(0);
   // pin: the map location ({ latitude, longitude }); sent with the order so the rider can navigate to it.
   const [details, setDetails] = useState(() => ({ pin: null, ...readJSON('lpsg:checkout-details', { line1: '', line2: '', deliveryInstructions: '', deliverySlot: '' }) }));
   const [mapSuggestion, setMapSuggestion] = useState(null);
   useEffect(() => { writeJSON('lpsg:checkout-details', details); }, [details]);
+  // Saved addresses (account page / app): choosing one fills the form; it can still be edited by hand.
+  const [mapKey, setMapKey] = useState(0); // the map only reads its pin when it starts, so restart it for a chosen address
+  const [autoFilled, setAutoFilled] = useState(false);
+  const chooseAddress = (a) => {
+    setDetails((d) => ({ ...d, line1: a.street, line2: withPostalCode(a.unit, a.postalCode), deliveryInstructions: a.instructions, pin: pinOf(a) }));
+    setMapSuggestion(null); setMapKey((k) => k + 1);
+  };
+  const primaryAddress = addresses.find((a) => a.isPrimary);
+  // Start an empty form with the primary address (never replaces what the customer typed).
+  if (!autoFilled && primaryAddress && !details.line1.trim() && !details.line2.trim()) { setAutoFilled(true); chooseAddress(primaryAddress); }
+  const chosenAddressId = addresses.find((a) => a.street === details.line1.trim() && withPostalCode(a.unit, a.postalCode) === details.line2.trim())?.id;
   const [slot, setSlot] = useState(null);
   const [plasticFree, setPlasticFree] = useState(true);
   const [tipInput, setTipInput] = useState('');
@@ -180,10 +192,31 @@ export default function Checkout() {
                 <PickupPicker />
               ) : (
                 <>
+                  {addresses.length > 0 && (
+                    <div className="card p-5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold uppercase tracking-wider text-muted">Saved addresses</p>
+                        <Link to="/account#addresses" className="text-sm font-bold text-brand">Manage</Link>
+                      </div>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {addresses.map((a) => {
+                          const on = a.id === chosenAddressId;
+                          return (
+                            <button key={a.id} type="button" onClick={() => chooseAddress(a)} aria-pressed={on}
+                              className={`rounded-xl border p-3 text-left transition ${on ? 'border-brand bg-brand-soft/50' : 'border-line hover:border-brand'}`}>
+                              <span className="flex items-center gap-2 text-xs font-extrabold uppercase text-brand">{a.label}{a.isPrimary && <span className="text-price">· Primary</span>}{on && <Check size={14} className="ml-auto" />}</span>
+                              <span className="mt-1 block text-sm">{formatAddress(a)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div className="card border-blush-line bg-blush/50 p-5">
                     <span className="rounded bg-brand px-2 py-0.5 text-[10px] font-extrabold text-white">HOME</span>
                     <div className="mt-3 grid gap-3">
                       <AddressMap
+                        key={mapKey}
                         pin={details.pin}
                         postalCode={postalCodeIn(details.line2)}
                         onPinChange={(pin) => setDetails((d) => ({ ...d, pin }))}
