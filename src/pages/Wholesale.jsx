@@ -3,15 +3,15 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Check, CheckCircle2, Loader2, Minus, Package, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useShop } from '../store/ShopContext';
-import { DeliverySlotPicker } from '../components/Fulfillment';
-import { formatAddress } from '../lib/addressBook';
+import { PickupPicker } from '../components/Fulfillment';
 import { fetchWholesale } from '../lib/wholesale';
 import { changePacks, quoteItems, reconcile } from '../lib/wholesaleCart';
 import { readJSON, sgd, writeJSON } from '../lib/format';
 
 // Wholesale packs, like "Wholesale Promo" in the app: packs at bulk prices with a minimum
-// quantity, delivered only. Prices, stock and the total are checked by the server
-// (quote_delivery_order / book_delivery_order), and the order appears in My orders and the admin app.
+// quantity, collected by the customer from a store / pickup hub. Prices, stock and the total are
+// checked by the server (quote_wholesale_order / book_wholesale_order), and the order appears in
+// My orders and the admin app.
 
 const CART_KEY = 'lpsg:wholesale-cart';
 
@@ -57,12 +57,10 @@ function Grid({ title, packs, cart, onChange }) {
 }
 
 function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
-  const { user, settings, addresses } = useShop();
+  const { user, settings, pickupSelection } = useShop();
   const location = useLocation();
-  const primary = addresses.find((a) => a.isPrimary);
-  const [typed, setTyped] = useState(null); // null until the customer types or picks: then the primary address is used
-  const address = typed ?? (primary ? formatAddress(primary) : '');
-  const [slot, setSlot] = useState('');
+  // Store and time chosen in the pickup picker (shared with store pickup checkout).
+  const pickup = pickupSelection && (pickupSelection.asap || pickupSelection.pickupAt) ? pickupSelection : null;
   const [quote, setQuote] = useState(null); // { key, data?, error? }
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState('');
@@ -70,37 +68,39 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
   const placingRef = useRef(false);
 
   const items = useMemo(() => quoteItems(cart), [cart]);
-  const key = JSON.stringify([items, slot]);
+  const key = JSON.stringify(items);
   useEffect(() => {
-    if (!user || !items.length || !slot) return;
+    if (!user || !items.length) return;
     let alive = true;
     const t = setTimeout(async () => {
-      const { data, error } = await supabase.rpc('quote_delivery_order', { p_items: items, p_slot: slot, p_wholesale: true });
+      const { data, error } = await supabase.rpc('quote_wholesale_order', { p_items: items, p_pickup: true });
       if (alive) setQuote({ key, data: error ? null : data, error: error ? (error.message || 'Could not check the total.') : '' });
     }, 300);
     return () => { alive = false; clearTimeout(t); };
-  }, [key, items, slot, user, attempt]);
+  }, [key, items, user, attempt]);
   const verified = quote?.key === key ? quote : null;
 
-  const problem = !user ? '' : !slot ? 'Select a delivery time.' : address.trim().length < 5 ? 'Enter your full delivery address.' : verified?.error || '';
+  const problem = !user ? '' : verified?.error || (!pickup ? 'Choose a store and pickup time.' : '');
 
   const place = async () => {
     if (placingRef.current || problem || !verified?.data) return;
     placingRef.current = true; setPlacing(true); setPlaceError('');
     try {
-      const signature = JSON.stringify({ items, slot, address: address.trim(), total: verified.data.total });
+      const signature = JSON.stringify({ items, pickup, total: verified.data.total });
       const pendingKey = `lpsg:wholesale-pending:${user.id}`;
       const pending = readJSON(pendingKey, null);
       const requestKey = pending?.signature === signature ? pending.key : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       writeJSON(pendingKey, { signature, key: requestKey });
-      const { data, error } = await supabase.rpc('book_delivery_order', {
-        p_wholesale: true,
+      const { data, error } = await supabase.rpc('book_wholesale_order', {
         p_request_key: requestKey,
-        p_order: { items, total: verified.data.total, deliverySlot: slot, deliveryAddress: address.trim(), fulfillmentMode: 'ONLINE_DELIVERY', source: 'web' },
+        p_order: { items, total: verified.data.total, fulfillmentMode: 'STORE_PICKUP', source: 'web' },
+        p_hub_id: pickup.hubId,
+        p_pickup_at: pickup.asap ? null : pickup.pickupAt,
+        p_asap: pickup.asap,
       });
       if (error) throw error;
       localStorage.removeItem(pendingKey);
-      onPlaced({ id: data?.id, total: verified.data.total });
+      onPlaced({ id: data?.id, total: verified.data.total, hubName: pickup.hubName });
     } catch (e) {
       setPlaceError(e?.message || 'Could not place the order. Please try again.');
       setAttempt((n) => n + 1);
@@ -111,14 +111,14 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
     ['Packs', verified.data.subtotal],
     ...(Number(verified.data.bundleDiscount) ? [['Bundle savings', -verified.data.bundleDiscount]] : []),
     ...(Number(verified.data.deposit) ? [['BCRS deposit', verified.data.deposit]] : []),
-    ['Delivery', verified.data.deliveryFee],
-    ['Platform fee', verified.data.platformFee],
+    ...(Number(verified.data.deliveryFee) ? [['Delivery', verified.data.deliveryFee]] : []),
+    ...(Number(verified.data.platformFee) ? [['Platform fee', verified.data.platformFee]] : []),
   ] : [];
 
   return (
     <aside id="wholesale-cart" className="card scroll-mt-40 p-5 lg:sticky lg:top-44 lg:self-start">
       <h2 className="text-lg font-extrabold">Wholesale cart</h2>
-      <p className="text-xs text-muted">Separate from your regular cart. Delivery only.</p>
+      <p className="text-xs text-muted">Separate from your regular cart. Store pickup only.</p>
       {!cart.length ? <p className="mt-5 text-sm text-muted">No packs yet. Add packs to order in bulk.</p> : (
         <>
           <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
@@ -148,18 +148,9 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
           ) : (
             <div className="mt-5 space-y-4 border-t border-line pt-4">
               <div>
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Deliver to</p>
-                {addresses.length > 0 && (
-                  <div className="mb-2 flex flex-wrap gap-2">
-                    {addresses.map((a) => {
-                      const on = formatAddress(a) === address;
-                      return <button key={a.id} type="button" onClick={() => setTyped(formatAddress(a))} className={`flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${on ? 'border-brand bg-brand-soft text-brand' : 'border-line hover:border-brand'}`}>{on && <Check size={12} />}{a.label}</button>;
-                    })}
-                  </div>
-                )}
-                <textarea rows={2} value={address} onChange={(e) => setTyped(e.target.value)} placeholder="Full delivery address, unit number and postal code" className="input resize-none text-sm" />
+                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Pick up from</p>
+                <PickupPicker />
               </div>
-              <DeliverySlotPicker value={slot} onChange={setSlot} />
               {verified?.data && (
                 <div className="space-y-1.5 border-t border-line pt-3 text-sm">
                   {rows.map(([label, v]) => <div key={label} className="flex justify-between"><span className="text-muted">{label}</span><span>{Number(v) < 0 ? `−${sgd(-v)}` : sgd(Number(v))}</span></div>)}
@@ -167,7 +158,7 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
                   <p className="text-xs text-muted">The store confirms the order. Placing it does not take payment.</p>
                 </div>
               )}
-              {slot && !verified && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Checking the total with the store…</p>}
+              {!verified && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Checking the total with the store…</p>}
               {problem && <p className="text-sm font-semibold text-[#b54708]">{problem}</p>}
               {placeError && <p className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-sm font-semibold text-[#991b1b]">{placeError}</p>}
               {!settings.storeIsOpen && <p className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-sm font-semibold text-[#991b1b]">Store is currently closed. Orders are paused, please try again later.</p>}
@@ -219,7 +210,7 @@ export default function WholesalePage() {
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#effaf3]"><CheckCircle2 size={56} className="text-price" /></div>
         <h1 className="mt-6 text-3xl font-extrabold">Wholesale order placed!</h1>
-        <p className="mt-2 text-muted">Total {sgd(placed.total)}. The store will confirm your order and payment.</p>
+        <p className="mt-2 text-muted">Total {sgd(placed.total)}. Collect it from {placed.hubName || 'the store'} at your pickup time. The store will confirm your order and payment.</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link to="/orders" className="btn-primary">My orders <ArrowRight size={18} /></Link>
           <button onClick={() => setPlaced(null)} className="btn-ghost">Back to wholesale</button>

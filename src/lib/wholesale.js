@@ -1,4 +1,5 @@
 // Wholesale packs: the same live data and server checks the app's "Wholesale Promo" uses.
+// Wholesale orders are collected from a store, so only packs enabled for pickup are listed.
 // The pack cart (see wholesaleCart.js) is kept apart from the normal cart, so retail checkout is unchanged.
 import { supabase } from './supabase.js';
 
@@ -8,7 +9,7 @@ export async function fetchWholesale() {
   if (page.error || packs.error) throw new Error('Could not load wholesale deals. Please try again.');
   return {
     page: page.data ?? null,
-    packs: (packs.data ?? []).filter((p) => p.delivery !== false).map((p) => ({
+    packs: (packs.data ?? []).filter((p) => p.pickup !== false).map((p) => ({
       id: p.product_id,
       name: p.name,
       categoryId: p.category_id,
