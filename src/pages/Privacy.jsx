@@ -2,12 +2,13 @@ import { Link } from 'react-router-dom';
 
 // Privacy Policy supplied by Lowest Price SG Mart (client document "PRIVACY POLICY.pdf"), text kept as given.
 
-const ADDRESS = '118 BEDOK RESERVOIR ROAD, #01 470118 Singapore';
+const ADDRESS = '118 BEDOK RESERVOIR ROAD, #01-74, Singapore 470118';
 
 const SECTIONS = [
   ['intro', 'About this policy'],
   ['who', 'Who are we'],
   ['orders', 'Order processing'],
+  ['access', 'Who can access your data'],
 ];
 
 function Section({ id, title, children }) {
@@ -76,6 +77,13 @@ export default function PrivacyPage() {
               Without this information, we would be unable to take necessary steps to fulfill our contractual obligations to you.
             </p>
             <p>We will process the data we process for this purpose for the same duration as your other account data.</p>
+          </Section>
+
+          <Section id="access" title="Who can access your data?">
+            <p>
+              Your account data is personal and private to you. No third party is allowed to access your account or your orders on our app without
+              your permission.
+            </p>
           </Section>
 
           <p className="border-t border-line pt-6 text-sm text-muted">
