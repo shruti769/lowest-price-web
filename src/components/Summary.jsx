@@ -11,8 +11,16 @@ function Row({ label, value, green, total, hint }) {
   );
 }
 
-// Mirrors the app's OrderSummary. When a server quote is present its discounts/total win.
-export default function Summary({ totals, pickup, voucher, quote, tip = 0, deliveryFeeOverride }) {
+// Mirrors the app's OrderSummary. When a server quote is present every row comes from it, so the rows
+// always add up to the total that is charged (e.g. bottle deposit per container, not per item).
+export default function Summary({ totals: local0, pickup, voucher, quote, tip = 0, deliveryFeeOverride }) {
+  const totals = quote ? {
+    ...local0,
+    subtotal: Number(quote.subtotal ?? local0.subtotal),
+    bcrsDeposit: Number(quote.bcrsDeposit ?? local0.bcrsDeposit),
+    smallOrderFee: Number(quote.smallOrderFee ?? local0.smallOrderFee),
+    platformFee: Number(quote.platformFee ?? local0.platformFee),
+  } : local0;
   const deliveryFee = pickup ? 0 : quote?.deliveryFee ?? deliveryFeeOverride ?? totals.deliveryFee;
   const vDiscount = quote ? quote.voucherDiscount : voucherDiscount(voucher, totals.subtotal);
   const lDiscount = quote?.loyaltyDiscount ?? 0;

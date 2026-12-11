@@ -5,6 +5,7 @@ import { fetchActiveVouchers, fetchHomepageSections, fetchSharedCatalogue, fetch
 import { fetchLoyaltyWallet, fetchWishlistIds, profileFromUser, saveProfileDetails, setWishlisted } from '../lib/account';
 import { BCRS_DEPOSIT, readJSON, writeJSON } from '../lib/format';
 import { sanitizeAddresses } from '../lib/addressBook';
+import { useCartSync } from '../lib/cartSync';
 
 const ShopContext = createContext(null);
 export const useShop = () => useContext(ShopContext);
@@ -62,7 +63,7 @@ export function ShopProvider({ children }) {
     const first = setTimeout(refresh, 0);
     const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
     let t;
-    const channel = supabase.channel('web-catalogue-live');
+    const channel = supabase.channel(`web-catalogue-live:${Math.random().toString(36).slice(2)}`);
     for (const table of ['products', 'categories', 'product_images', 'promotions', 'promotion_products', 'flash_sales', 'flash_sale_products'])
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => { clearTimeout(t); t = setTimeout(refresh, 300); });
     channel.subscribe();
@@ -81,7 +82,11 @@ export function ShopProvider({ children }) {
   // ---- cart ----
   const [cart, setCart] = useState(() => readJSON(KEYS.cart, []));
   const [mode, setMode] = useState(() => readJSON(KEYS.mode, 'ONLINE_DELIVERY'));
-  const [pickupSelection, setPickupSelection] = useState(() => readJSON(KEYS.pickup, null));
+  // A saved pickup time that has already passed is dropped, so checkout asks for a new one up front.
+  const [pickupSelection, setPickupSelection] = useState(() => {
+    const saved = readJSON(KEYS.pickup, null);
+    return saved && !saved.asap && saved.pickupAt && new Date(saved.pickupAt).getTime() <= Date.now() ? { ...saved, pickupAt: null } : saved;
+  });
   useEffect(() => { writeJSON(KEYS.cart, cart); }, [cart]);
   useEffect(() => { writeJSON(KEYS.mode, mode); }, [mode]);
   useEffect(() => { writeJSON(KEYS.pickup, pickupSelection); }, [pickupSelection]);
@@ -118,14 +123,33 @@ export function ShopProvider({ children }) {
 
   const removeFromCart = useCallback((id) => setCart((c) => c.filter((l) => l.id !== id)), []);
   const clearCart = useCallback(() => setCart([]), []);
+  // Signed in: the cart follows the account, so it is the same in the mobile app.
+  useCartSync(user?.id ?? null, cart, setCart, productById);
 
   // ---- wishlist (Supabase when signed in, local otherwise) ----
   const [wishlist, setWishlist] = useState(() => readJSON(KEYS.wishlist, []));
-  useEffect(() => { if (!user) writeJSON(KEYS.wishlist, wishlist); }, [wishlist, user]);
+  // Kept in this browser only while signed out (the guest list); signed in, the account list is used.
+  useEffect(() => { if (authReady && !user) writeJSON(KEYS.wishlist, wishlist); }, [wishlist, user, authReady]);
+  const userId = user?.id ?? null;
+  const prevUserId = useRef(null);
   useEffect(() => {
-    if (!user) return;
-    fetchWishlistIds(user.id).then(setWishlist).catch((e) => console.warn('wishlist', e));
-  }, [user]);
+    const before = prevUserId.current;
+    prevUserId.current = userId;
+    if (!userId) {
+      // Signed out: start an empty guest list instead of keeping the account's items in this browser.
+      if (before) { const t = setTimeout(() => setWishlist([]), 0); return () => clearTimeout(t); }
+      return;
+    }
+    let alive = true;
+    // Items saved as a guest join the account's wishlist (shared with the app), then the guest list is cleared.
+    const guest = readJSON(KEYS.wishlist, []).filter((id) => typeof id === 'string');
+    (async () => {
+      for (const id of guest) await setWishlisted(userId, id, true).catch(() => undefined);
+      if (guest.length) writeJSON(KEYS.wishlist, []);
+      return fetchWishlistIds(userId);
+    })().then((ids) => { if (alive) setWishlist(ids); }).catch((e) => console.warn('wishlist', e));
+    return () => { alive = false; };
+  }, [userId]);
   const isWishlisted = useCallback((id) => wishlist.includes(id), [wishlist]);
   const toggleWishlist = useCallback((product) => {
     const on = !wishlist.includes(product.id);
@@ -171,6 +195,10 @@ export function ShopProvider({ children }) {
   const signOut = useCallback(async () => {
     await supabase.auth.signOut({ scope: 'local' });
     setWishlist([]); setWallet(null);
+    // Shared computers: the next person must not see this account's cart or delivery address.
+    // The cart is kept on the account (cart sync) and comes back on the next sign-in.
+    setCart([]);
+    try { localStorage.removeItem('lpsg:checkout-details'); } catch { /* storage unavailable */ }
     notify('Signed out');
   }, [notify]);
 

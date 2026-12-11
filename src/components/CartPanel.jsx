@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { Bike, ChevronRight, FileText, ShoppingBag, Store, Timer, X } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
@@ -6,10 +7,13 @@ import { VoucherBox } from '../pages/Cart';
 import { QuantityControl } from './ProductCard';
 import Summary from './Summary';
 import { sgd } from '../lib/format';
+import { cartRecommendations, shuffledProducts } from '../lib/cartRecommendations';
 
 // Quick-commerce style cart: grey canvas, white cards, sticky green proceed bar.
 export default function CartPanel({ onClose }) {
-  const { cart, totals, mode, setMode, settings, vouchers, voucherCode, user, pickupSelection } = useShop();
+  const { cart, totals, mode, setMode, settings, vouchers, voucherCode, user, pickupSelection, catalogue } = useShop();
+  const shuffled = useMemo(() => shuffledProducts(catalogue.products), [catalogue.products]);
+  const recommendations = cartRecommendations(shuffled, cart);
   const navigate = useNavigate();
   const pickup = mode === 'STORE_PICKUP';
   const voucher = vouchers.find((v) => v.code === voucherCode);
@@ -64,6 +68,22 @@ export default function CartPanel({ onClose }) {
                 ))}
               </div>
             </div>
+
+            {recommendations.length > 0 && (
+              <div className="rounded-xl bg-white p-4">
+                <p className="font-extrabold">Recommended add-ons</p>
+                <div className="-mx-1 mt-3 flex gap-3 overflow-x-auto px-1 pb-1">
+                  {recommendations.map((p) => (
+                    <div key={p.id} className="flex w-32 shrink-0 flex-col rounded-xl border border-line p-2">
+                      <Link to={`/product/${p.id}`} onClick={onClose}><img src={p.image} alt="" className="h-20 w-full rounded object-contain" /></Link>
+                      <p className="mt-1.5 line-clamp-2 min-h-[2.4em] text-xs leading-tight">{p.name}</p>
+                      <p className="mt-1 text-[13px] font-extrabold">{sgd(p.price)} {p.oldPrice && <span className="text-[11px] font-normal text-[#999] line-through">{sgd(p.oldPrice)}</span>}</p>
+                      <div className="mt-2"><QuantityControl product={p} /></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {!pickup && toMin > 0 && settings.smallOrderFeeEnabled && (
               <div className="rounded-xl bg-white p-4 text-sm">

@@ -91,6 +91,50 @@ export function validateProfile({ fullName, email, dateOfBirth }) {
 }
 
 // ---- loyalty + server-side checkout quote ----
+// ---- LP Wallet: store credit kept on the server (same RPC the app reads) ----
+export const WALLET_TITLES = {
+  TOP_UP: 'Wallet top up',
+  REFUND: 'Refund',
+  CREDIT: 'Credit from LP Mart',
+  ADJUSTMENT: 'Balance adjustment',
+  SPEND: 'Used at checkout',
+};
+
+export async function fetchLpWallet() {
+  const { data, error } = await supabase.rpc('get_lp_wallet');
+  if (error) throw new Error('Could not load your wallet. Check your connection and try again.');
+  return {
+    balance: Number(data?.balance ?? 0),
+    transactions: (data?.transactions ?? []).map((t) => ({ ...t, amount: Number(t.amount) })),
+  };
+}
+
+// ---- profile photo: same bucket and account field as the app ----
+const AVATAR_BUCKET = 'avatars';
+export const avatarUrlOf = (user) => {
+  const url = String(user?.user_metadata?.avatar_url ?? '');
+  return /^https:\/\//.test(url) ? url : '';
+};
+
+export async function uploadProfilePhoto(userId, file) {
+  const contentType = ['image/png', 'image/webp'].includes(file.type) ? file.type : 'image/jpeg';
+  const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${userId}/avatar-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from(AVATAR_BUCKET).upload(path, file, { contentType, upsert: false });
+  if (error) throw new Error('Could not upload your photo. Check your connection and try again.');
+  const url = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
+  const { error: saveError } = await supabase.auth.updateUser({ data: { avatar_url: url } });
+  if (saveError) {
+    await supabase.storage.from(AVATAR_BUCKET).remove([path]).catch(() => undefined);
+    throw new Error('Could not save your photo. Check your connection and try again.');
+  }
+  // Clean up older photos; a failure here only leaves an unused file behind.
+  const { data: files } = await supabase.storage.from(AVATAR_BUCKET).list(userId);
+  const old = (files ?? []).map((f) => `${userId}/${f.name}`).filter((p) => p !== path);
+  if (old.length) await supabase.storage.from(AVATAR_BUCKET).remove(old).catch(() => undefined);
+  return url;
+}
+
 export async function fetchLoyaltyWallet() {
   const { data, error } = await supabase.rpc('get_loyalty_wallet');
   if (error) throw error;
@@ -121,7 +165,7 @@ export async function fetchWishlistIds(userId) {
 }
 export async function setWishlisted(userId, productId, on) {
   const q = on
-    ? supabase.from('wishlists').upsert({ user_id: userId, product_id: productId }, { onConflict: 'user_id,product_id' })
+    ? supabase.from('wishlists').upsert({ user_id: userId, product_id: productId }, { onConflict: 'user_id,product_id', ignoreDuplicates: true })
     : supabase.from('wishlists').delete().eq('user_id', userId).eq('product_id', productId);
   const { error } = await q;
   if (error) throw error;
@@ -142,14 +186,26 @@ export async function fetchMyOrders(userId) {
   if (!pickup.error)
     out.push(...(pickup.data ?? [])
       .filter((r) => !r.order_snapshot?.wholesale && !r.request_key?.startsWith('retail:'))
-      .map((r) => ({ ...r.order_snapshot, key: `PK-${r.id}`, kind: 'pickup', rawStatus: r.status, placedAt: r.created_at, status: r.status === 'CANCELLED' ? 'CANCELLED' : r.status === 'COLLECTED' ? 'DELIVERED' : 'ACTIVE' })));
+      .map((r) => ({ ...r.order_snapshot, key: `PK-${r.id}`, kind: 'pickup', bookingId: r.id, rawStatus: r.status, placedAt: r.created_at, status: r.status === 'CANCELLED' ? 'CANCELLED' : r.status === 'COLLECTED' ? 'DELIVERED' : 'ACTIVE' })));
   if (!wholesale.error)
-    out.push(...(wholesale.data ?? []).map((r) => ({ ...r.order_snapshot, key: `WH-${r.id}`, kind: 'wholesale', rawStatus: r.status, placedAt: r.created_at, itemCount: (r.order_snapshot?.items ?? []).reduce((n, i) => n + i.quantity, 0), status: ['CANCELLED', 'REJECTED'].includes(r.status) ? 'CANCELLED' : ['COLLECTED', 'DELIVERED'].includes(r.status) ? 'DELIVERED' : 'ACTIVE' })));
+    out.push(...(wholesale.data ?? []).map((r) => ({ ...r.order_snapshot, key: `WH-${r.id}`, kind: 'wholesale', wholesaleOrderId: r.id, rawStatus: r.status, placedAt: r.created_at, itemCount: (r.order_snapshot?.items ?? []).reduce((n, i) => n + i.quantity, 0), status: ['CANCELLED', 'REJECTED'].includes(r.status) ? 'CANCELLED' : ['COLLECTED', 'DELIVERED'].includes(r.status) ? 'DELIVERED' : 'ACTIVE' })));
   return out.sort((a, b) => new Date(b.placedAt) - new Date(a.placedAt));
 }
 
 export async function fetchRetailOrder(id) {
   const { data, error } = await supabase.from('retail_orders').select('*').eq('id', id).single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchWholesaleOrder(id) {
+  const { data, error } = await supabase.from('wholesale_orders').select('*').eq('id', id).single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchPickupOrder(id) {
+  const { data, error } = await supabase.from('pickup_orders').select('*').eq('id', id).single();
   if (error) throw error;
   return data;
 }

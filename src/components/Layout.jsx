@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, Check, ChevronDown, ChevronRight, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
+import { ArrowLeft, Loader2, Bell, BellOff, Check, ChevronDown, ChevronRight, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { searchProducts } from '../lib/catalogue';
 import { sgd } from '../lib/format';
 import CartPanel from './CartPanel';
+import StoreStatusBanner from './StoreStatusBanner';
 
 export function Logo({ className = 'h-10' }) {
   return <img src="/img/brand-logo.png" alt="Lowest Price SG Mart" className={`${className} w-auto object-contain`} />;
@@ -115,6 +116,8 @@ function SearchBox({ autoFocus, onDone }) {
 function Notifications() {
   const { announcements } = useShop();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState('ALL');
+  const visible = tab === 'ALL' ? announcements : announcements.filter((a) => a.category === tab);
   const ref = useRef(null);
   useClickOutside(ref, () => setOpen(false));
   return (
@@ -126,8 +129,13 @@ function Notifications() {
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(340px,90vw)] rounded-2xl border border-line bg-white p-3 shadow-xl">
           <p className="px-1 pb-2 font-extrabold">Notifications</p>
+          <div className="mb-2 flex gap-1 border-b border-line">
+            {['ALL', 'ORDERS', 'OFFERS', 'ACCOUNT'].map((t) => (
+              <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-2.5 py-1.5 text-xs font-extrabold ${tab === t ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>{t}</button>
+            ))}
+          </div>
           <div className="max-h-96 space-y-2 overflow-y-auto">
-            {announcements.length ? announcements.map((a) => (
+            {visible.length ? visible.map((a) => (
               <div key={a.id} className="rounded-xl bg-[#f8f8f8] p-3"><p className="text-sm font-bold">{a.title}</p><p className="mt-0.5 text-xs text-muted">{a.body}</p></div>
             )) : <div className="py-8 text-center text-sm text-muted"><BellOff className="mx-auto mb-2 text-[#ccc]" />No notifications yet</div>}
           </div>
@@ -284,10 +292,10 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <Header onOpenCart={openCart} />
-      {!settings.storeIsOpen && (
+      {!settings.storeIsOpen ? (
         <div role="status" className="bg-[#fff0f0] px-4 py-2.5 text-center text-sm font-bold text-[#b42318]">Store is currently closed. You can browse, but orders are paused.</div>
-      )}
-      <main className="flex-1"><Outlet /></main>
+      ) : <StoreStatusBanner />}
+      <main className="flex-1"><Suspense fallback={<div className="flex justify-center py-20 text-muted"><Loader2 className="animate-spin" size={28} /></div>}><Outlet /></Suspense></main>
       {!pathname.startsWith('/checkout') && <Footer />}
       <MobileCartBar onOpenCart={openCart} />
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />

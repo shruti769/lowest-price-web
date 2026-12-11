@@ -44,9 +44,11 @@ export async function fetchSharedCatalogue(productIds) {
       const images = [...(p.product_images ?? [])].sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order);
       const original = Number(p.price);
       const discount = discounts.get(p.id);
-      const effective = discount
+      const rawEffective = discount
         ? Math.max(0, discount.type === 'percentage' ? original * (1 - discount.value / 100) : original - discount.value)
         : original;
+      // Round to cents the same way checkout does (2.115 -> 2.12), so the price shown is the price charged.
+      const effective = Math.round((rawEffective + Number.EPSILON) * 100) / 100;
       return {
         id: p.id,
         name: p.name,

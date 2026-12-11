@@ -58,7 +58,7 @@ function Faqs({ onContact }) {
   }, []);
   useEffect(() => {
     const first = setTimeout(load, 0);
-    const channel = supabase.channel('web-help-faqs').on('postgres_changes', { event: '*', schema: 'public', table: 'support_faqs' }, () => load()).subscribe();
+    const channel = supabase.channel(`web-help-faqs:${Math.random().toString(36).slice(2)}`).on('postgres_changes', { event: '*', schema: 'public', table: 'support_faqs' }, () => load()).subscribe();
     return () => { clearTimeout(first); supabase.removeChannel(channel); };
   }, [load]);
 
@@ -131,7 +131,7 @@ function Chat({ onClose }) {
     const requests = generation;
     const first = setTimeout(load, 0);
     const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 10000);
-    const channel = supabase.channel(`web-support-${userId}`)
+    const channel = supabase.channel(`web-support-${userId}:${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' }, () => load())
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'support_threads' }, () => load())
       .subscribe();
@@ -232,7 +232,9 @@ function Chat({ onClose }) {
 export default function HelpPage() {
   const { user } = useShop();
   const chat = useRef(null);
-  const [chatOpen, setChatOpen] = useState(false);
+  const { search } = useLocation();
+  // "/help?chat=1" (from an order page) opens the chat straight away.
+  const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(search).has('chat'));
   // Opens the chat (from the card or "Contact support" in an FAQ) and brings it into view.
   const toChat = () => { setChatOpen(true); setTimeout(() => chat.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); };
   return (

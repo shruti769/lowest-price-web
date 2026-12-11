@@ -56,7 +56,7 @@ function Success({ order }) {
 }
 
 export default function Checkout() {
-  const { settings, user, authReady, addresses, cart, totals, mode, setMode, pickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
+  const { settings, user, authReady, addresses, cart, totals, mode, setMode, pickupSelection, setPickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
   const pickup = mode === 'STORE_PICKUP';
   const [step, setStep] = useState(0);
   // pin: the map location ({ latitude, longitude }); sent with the order so the rider can navigate to it.
@@ -164,7 +164,7 @@ export default function Checkout() {
       const booking = await bookOrder({ requestKey, order, voucher: eligibleVoucher?.code ?? '', points, pickup: pickup ? pickupSelection : null });
       if (booking?.status === 'CANCELLED') { localStorage.removeItem(pendingKey); throw new Error('Reservation expired. Review checkout and try again.'); }
       writeJSON(pendingKey, { completed: true });
-      setPlaced({ ref: order.id, retailOrderId: booking?.id, itemCount: totals.itemCount, paidWith: pickup && payment !== 'PayNow QR' ? 'Pay at pickup' : payment, total: verified.total, pointsToEarn: verified.pointsToEarn });
+      setPlaced({ ref: booking?.order_snapshot?.orderNumber ?? order.id, retailOrderId: booking?.id, itemCount: totals.itemCount, paidWith: pickup && payment !== 'PayNow QR' ? 'Pay at pickup' : payment, total: verified.total, pointsToEarn: verified.pointsToEarn });
       clearCart(); setVoucherCode(''); setPoints(0); refreshWallet();
       window.scrollTo(0, 0);
     } catch (e) {
@@ -260,7 +260,14 @@ export default function Checkout() {
                 </>
               )}
               {detailsError && <p className="text-sm font-semibold text-[#b54708]">{detailsError}</p>}
-              <button disabled={!!detailsError} onClick={() => { setStep(1); window.scrollTo(0, 0); }} className="btn-primary w-full py-3.5 text-base">Continue to payment <ArrowRight size={18} /></button>
+              <button disabled={!!detailsError} onClick={() => {
+                if (pickup && !pickupSelection?.asap && new Date(pickupSelection?.pickupAt).getTime() <= Date.now()) {
+                  setPickupSelection({ ...pickupSelection, pickupAt: null });
+                  notify('Your pickup time has passed. Choose a new pickup time.');
+                  return;
+                }
+                setStep(1); window.scrollTo(0, 0);
+              }} className="btn-primary w-full py-3.5 text-base">Continue to payment <ArrowRight size={18} /></button>
             </>
           )}
 

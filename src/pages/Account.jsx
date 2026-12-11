@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ChevronRight, ClipboardList, Copy, Crown, FileText, Headphones, Heart, LogOut, Pencil, Tag, Zap } from 'lucide-react';
+import { Camera, ChevronRight, ClipboardList, Copy, Crown, FileText, Headphones, Heart, Loader2, LogOut, Pencil, Tag, Wallet, Zap } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { voucherEligibility } from '../lib/catalogue';
 import { ProductGrid, ProductShelf, SectionHeader } from '../components/Shelves';
 import { sgd } from '../lib/format';
 import ProfileForm from '../components/ProfileForm';
 import AddressBook from '../components/AddressBook';
+import { avatarUrlOf, fetchLpWallet, uploadProfilePhoto, WALLET_TITLES } from '../lib/account';
 
 export function AccountPage() {
   const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify } = useShop();
@@ -23,7 +24,7 @@ export function AccountPage() {
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#0c831f] via-[#1aa035] to-[#5cc45a] p-6 text-white md:p-8">
         <div className="flex flex-wrap items-center gap-5">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{name.slice(0, 1).toUpperCase()}</span>
+          <ProfilePhoto user={user} name={name} notify={notify} />
           <div className="flex-1">
             <h1 className="text-2xl font-extrabold">{name}</h1>
             <p className="text-sm text-white/80">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : profile?.phoneNumber}</p>
@@ -87,7 +88,80 @@ export function AccountPage() {
         </div>
       </div>
 
+      <LpWalletCard userId={user.id} />
       <AddressBook />
+    </div>
+  );
+}
+
+// Profile photo: saved on the account (avatar_url), so the app shows the same photo.
+function ProfilePhoto({ user, name, notify }) {
+  const [busy, setBusy] = useState(false);
+  const url = avatarUrlOf(user);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { notify?.('Choose a photo.'); return; }
+    if (file.size > 5 * 1024 * 1024) { notify?.('Choose a photo smaller than 5 MB.'); return; }
+    setBusy(true);
+    try { await uploadProfilePhoto(user.id, file); notify?.('Profile photo updated'); }
+    catch (err) { notify?.(err.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <label className="group relative h-16 w-16 cursor-pointer" aria-label="Change profile photo">
+      {url
+        ? <img src={url} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-white/40" />
+        : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{name.slice(0, 1).toUpperCase()}</span>}
+      <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white text-brand shadow">
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+      </span>
+      <input type="file" accept="image/*" disabled={busy} onChange={pick} className="hidden" />
+    </label>
+  );
+}
+
+// LP Wallet: store credit (refunds, credits from the store). Read-only, same as the app.
+function LpWalletCard({ userId }) {
+  const [state, setState] = useState({ wallet: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetchLpWallet()
+      .then((wallet) => alive && setState({ wallet, error: '' }))
+      .catch((e) => alive && setState({ wallet: null, error: e.message }));
+    return () => { alive = false; };
+  }, [userId, attempt]);
+  const { wallet, error } = state;
+  const rows = wallet?.transactions ?? [];
+  return (
+    <div className="card mt-6 p-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted"><Wallet size={18} className="text-brand" /> LP Wallet</p>
+          <p className="mt-3 text-4xl font-extrabold">{wallet ? sgd(wallet.balance) : '–'}</p>
+          <p className="text-sm text-muted">Wallet balance</p>
+        </div>
+        <span className="rounded-xl bg-[#f2f4f7] px-4 py-2 text-sm font-bold text-muted">Top up coming soon</span>
+      </div>
+      {error && <button onClick={() => setAttempt((n) => n + 1)} className="mt-4 text-sm text-[#b91c1c]">{error} · Retry</button>}
+      {wallet && !rows.length && <p className="mt-5 text-sm text-muted">Refunds and credits from LP Mart will appear here.</p>}
+      {rows.length > 0 && (
+        <div className="mt-5 divide-y divide-line border-t border-line">
+          {(showAll ? rows : rows.slice(0, 3)).map((t) => (
+            <div key={t.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+              <span>
+                <span className="block font-bold">{WALLET_TITLES[t.kind] ?? 'Wallet'}</span>
+                <span className="text-xs text-muted">{t.note || new Date(t.created_at).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })}{t.status !== 'COMPLETED' ? ` · ${t.status.toLowerCase()}` : ''}</span>
+              </span>
+              <span className={`font-extrabold ${t.amount < 0 ? 'text-[#b91c1c]' : 'text-price'}`}>{t.amount < 0 ? '−' : '+'}{sgd(Math.abs(t.amount))}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {rows.length > 3 && <button onClick={() => setShowAll((v) => !v)} className="mt-3 text-sm font-bold text-brand">{showAll ? 'Show less' : 'Transaction history'}</button>}
     </div>
   );
 }
