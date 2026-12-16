@@ -8,9 +8,11 @@ import { sgd } from '../lib/format';
 import ProfileForm from '../components/ProfileForm';
 import AddressBook from '../components/AddressBook';
 import { avatarUrlOf, fetchLpWallet, uploadProfilePhoto, WALLET_TITLES } from '../lib/account';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 export function AccountPage() {
-  const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify } = useShop();
+  useDocumentTitle('My account');
+  const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify, storeChat } = useShop();
   const [editing, setEditing] = useState(false);
   if (!authReady) return null;
   if (!user) return <Navigate to="/login?next=/account" replace />;
@@ -72,7 +74,7 @@ export function AccountPage() {
             ['/orders', ClipboardList, 'My orders', 'Track, reorder and view receipts'],
             ['/wishlist', Heart, 'Wishlist', `${wishlist.length} saved item${wishlist.length === 1 ? '' : 's'}`],
             ['/offers', Tag, 'Offers & vouchers', 'Codes and deals available now'],
-            ['/help', Headphones, 'Help & support', 'FAQs and chat with our team'],
+            ['/help', Headphones, 'Help & support', storeChat.message ? 'The store sent you a message' : 'FAQs and chat with our team'],
             ['/terms', FileText, 'Terms & conditions', 'Delivery areas, fees and policies'],
           ].map(([to, Icon, title, sub]) => (
             <Link key={to} to={to} className="flex items-center gap-4 p-5 transition hover:bg-[#fafafa]">
@@ -127,12 +129,29 @@ function LpWalletCard({ userId }) {
   const [state, setState] = useState({ wallet: null, error: '' });
   const [attempt, setAttempt] = useState(0);
   const [showAll, setShowAll] = useState(false);
+  // Like the app (src/lib/wallet.ts: reload on focus / foreground): refreshed when the tab is shown again and
+  // every minute while it is visible (the wallet has no live updates). A failed refresh keeps the balance shown.
   useEffect(() => {
     let alive = true;
-    fetchLpWallet()
-      .then((wallet) => alive && setState({ wallet, error: '' }))
-      .catch((e) => alive && setState({ wallet: null, error: e.message }));
-    return () => { alive = false; };
+    let first = true;
+    const load = () => {
+      const initial = first;
+      first = false;
+      fetchLpWallet()
+        .then((wallet) => alive && setState({ wallet, error: '' }))
+        .catch((e) => alive && setState((cur) => (initial || !cur.wallet ? { wallet: null, error: e.message } : cur)));
+    };
+    load();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+    let lastFocus = 0;
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastFocus < 2000) return; // focus + visibilitychange fire together
+      lastFocus = Date.now();
+      load();
+    };
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); };
   }, [userId, attempt]);
   const { wallet, error } = state;
   const rows = wallet?.transactions ?? [];
@@ -167,8 +186,17 @@ function LpWalletCard({ userId }) {
 }
 
 export function WishlistPage() {
+  useDocumentTitle('Wishlist');
   const { wishlist, productById, addToCart, notify } = useShop();
   const items = wishlist.map((id) => productById.get(id)).filter(Boolean);
+  // Says how many were really added; sold-out, unavailable or delivery-only (in pickup mode) items stay in the wishlist.
+  const addAll = () => {
+    const added = items.filter((p) => addToCart(p, 1, { silent: true })).length;
+    const skipped = items.length - added;
+    notify(!added ? 'None of these items can be added right now'
+      : skipped ? `${added} of ${items.length} items added to your cart · ${skipped} unavailable`
+        : `${added} item${added === 1 ? '' : 's'} added to your cart`);
+  };
   const share = async () => {
     const text = items.length ? `My Lowest SG Mart wishlist:\n${items.map((i) => `• ${i.name} - ${sgd(i.price)}`).join('\n')}` : 'My Lowest SG Mart wishlist is empty.';
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); notify('Wishlist copied'); } } catch { /* cancelled */ }
@@ -180,7 +208,7 @@ export function WishlistPage() {
         {items.length > 0 && (
           <div className="flex gap-2">
             <button onClick={share} className="btn-ghost py-2.5">Share</button>
-            <button onClick={() => { items.forEach((p) => (p.stockQuantity ?? 1) > 0 && addToCart(p)); notify('Wishlist moved to cart'); }} className="btn-primary py-2.5">Add all to cart</button>
+            <button onClick={addAll} className="btn-primary py-2.5">Add all to cart</button>
           </div>
         )}
       </div>
@@ -197,6 +225,7 @@ export function WishlistPage() {
 }
 
 export function OffersPage() {
+  useDocumentTitle('Offers & vouchers');
   const { vouchers, catalogue, totals, voucherCode, setVoucherCode, notify } = useShop();
   const flash = useMemo(() => catalogue.products.filter((p) => p.badge === 'FLASH'), [catalogue.products]);
   const sale = useMemo(() => catalogue.products.filter((p) => p.badge === 'SALE').sort((a, b) => (b.oldPrice - b.price) / b.oldPrice - (a.oldPrice - a.price) / a.oldPrice), [catalogue.products]);
@@ -251,6 +280,7 @@ export function OffersPage() {
 }
 
 export function NotFound() {
+  useDocumentTitle('Page not found', { noindex: true });
   return (
     <div className="mx-auto max-w-xl px-4 py-24 text-center">
       <p className="text-7xl font-extrabold text-brand">404</p>

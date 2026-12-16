@@ -6,6 +6,7 @@ import { fetchActiveFlashSales } from '../lib/catalogue';
 import { CategoryTiles, ProductShelf, SectionHeader, Skeleton } from '../components/Shelves';
 import { PickupPicker } from '../components/Fulfillment';
 import { sgd } from '../lib/format';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 function useCountdown(endsAt) {
   const [now, setNow] = useState(() => Date.now());
@@ -25,9 +26,10 @@ function Hero() {
         <img src="/img/hero-grocery-bag.svg" alt="" className="h-48 w-48 object-contain transition duration-500 group-hover:-translate-y-2 group-hover:rotate-2" />
       </span>
       <div className="relative max-w-xl">
-        {main && <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">{main.title}</span>}
-        <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] md:text-5xl">Lowest prices on<br />everyday groceries</h1>
-        <p className="mt-3 text-sm text-white/90 md:text-lg">{main?.subtitle || 'Fresh produce, daily essentials and more, delivered to your door.'}</p>
+        {/* Headline, text and button come from the first live banner in the admin app; otherwise a neutral text. */}
+        <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">Lowest Price SG Mart</span>
+        <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] md:text-5xl">{main?.title || 'Your everyday groceries, online'}</h1>
+        <p className="mt-3 text-sm text-white/90 md:text-lg">{main?.subtitle || 'Daily essentials and more, for home delivery or store pickup.'}</p>
         <span className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#1f1f1f] px-5 py-3 text-sm font-extrabold transition group-hover:gap-3">{main?.cta || 'Shop Now'} <ArrowRight size={16} /></span>
       </div>
     </Link>
@@ -35,12 +37,12 @@ function Hero() {
 }
 
 function PromoCards() {
-  const { settings, setMode, vouchers } = useShop();
+  const { setMode, vouchers } = useShop();
   const top = vouchers[0];
   const cards = [
-    { to: '/categories', art: '/img/card-delivery-van.svg', bg: 'from-[#0aa5a5] to-[#057a7a]', title: settings.deliveryFee === 0 ? 'Free delivery' : 'Delivered today', text: `Express or scheduled slots · ${settings.deliveryFee === 0 ? 'no delivery fee' : `from ${sgd(settings.deliveryFee)}`}`, cta: 'Order Now' },
-    { onClick: () => setMode('STORE_PICKUP'), art: '/img/card-store.svg', bg: 'from-[#f8c51c] to-[#f0a500]', dark: true, title: 'Store pickup', text: 'Skip delivery fees. Order online and collect at our hub in minutes.', cta: 'Pick a hub' },
-    { to: '/offers', art: '/img/card-voucher.svg', bg: 'from-[#8b5cf6] to-[#6d28d9]', title: top ? `${top.discountType === 'percentage' ? `${top.value}%` : sgd(top.value)} off with ${top.code}` : 'Vouchers & points', text: top ? `On orders above ${sgd(top.minOrder)}` : 'Earn loyalty points on every order and redeem at checkout.', cta: 'View offers' },
+    { to: '/categories', art: '/img/card-delivery-van.svg', bg: 'from-[#0aa5a5] to-[#057a7a]', title: 'Home delivery', text: 'See the delivery times and fees available right now at checkout.', cta: 'Order Now' },
+    { onClick: () => setMode('STORE_PICKUP'), art: '/img/card-store.svg', bg: 'from-[#f8c51c] to-[#f0a500]', dark: true, title: 'Store pickup', text: 'Skip delivery fees. Order online and collect from the store.', cta: 'Pick a hub' },
+    { to: '/offers', art: '/img/card-voucher.svg', bg: 'from-[#8b5cf6] to-[#6d28d9]', title: top ? `${top.discountType === 'percentage' ? `${top.value}%` : sgd(top.value)} off with ${top.code}` : 'Vouchers & points', text: top ? `On orders above ${sgd(top.minOrder)}` : 'See the vouchers and loyalty points you can use at checkout.', cta: 'View offers' },
   ];
   return (
     <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:px-0">
@@ -75,6 +77,7 @@ function FlashRail({ sale, products }) {
 }
 
 export default function Home() {
+  useDocumentTitle('');
   const { catalogue, sections, loading, error, refresh, mode, productById } = useShop();
   const [flashSales, setFlashSales] = useState([]);
   useEffect(() => { fetchActiveFlashSales().then(setFlashSales).catch(() => {}); }, [catalogue]);
@@ -94,7 +97,7 @@ export default function Home() {
 
       {mode === 'STORE_PICKUP' && (
         <section>
-          <SectionHeader title="Pickup from a hub near you" subtitle="Order online, collect in minutes. No delivery fees." />
+          <SectionHeader title="Pickup from a hub near you" subtitle="Order online and collect from the store. No delivery fees." />
           <PickupPicker showProducts />
         </section>
       )}

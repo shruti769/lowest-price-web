@@ -1,0 +1,11 @@
+# The domain is also set in src/lib/site.js and public/sitemap.xml.
+User-agent: *
+Allow: /
+Disallow: /checkout
+Disallow: /cart
+Disallow: /orders
+Disallow: /account
+Disallow: /wishlist
+Disallow: /login
+
+Sitemap: https://www.lowestpricesgsmart.com/sitemap.xml

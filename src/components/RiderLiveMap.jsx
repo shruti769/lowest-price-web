@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { pollWhileVisible } from '../lib/pollWhileVisible';
 import { supabase } from '../lib/supabase';
 import { loadGoogleMaps, onMapsAuthFailure } from '../lib/googleMaps';
 
 // Live rider position on the order page, shared by the rider app during the delivery
-// (get_order_rider_location). Polls every 10 seconds; keeps rider and delivery pin in view
+// (get_order_rider_location). Polls every 5 seconds while the tab is visible; keeps rider and delivery pin in view
 // until the customer moves the map.
 
 const RIDER_ICON = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="17" fill="#0c831f" stroke="#fff" stroke-width="4"/><text x="20" y="26" font-size="17" text-anchor="middle">🛵</text></svg>')}`;
@@ -28,8 +29,8 @@ export default function RiderLiveMap({ orderId }) {
       if (alive && !error) setRider(data ?? null);
     };
     load();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 10000);
-    return () => { alive = false; clearInterval(timer); };
+    const stop = pollWhileVisible(load, 5000);
+    return () => { alive = false; stop(); };
   }, [orderId]);
 
   const hasRider = rider?.latitude != null && rider?.longitude != null;

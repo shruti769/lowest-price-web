@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Headphones, Loader2, RefreshCw, Send, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useShop } from '../store/ShopContext';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 // Help centre: the same FAQs the admin publishes for the app (support_faqs) and the same
 // support chat (support_threads / support_messages), so a conversation started on the website
@@ -18,16 +19,22 @@ function dayLabel(d) {
   return new Date(d).toLocaleDateString('en-SG', { timeZone: SG, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+// Green dot only while the store is open and taking orders (storefront switch + store status); otherwise grey.
+function OnlineDot({ online }) {
+  return <span title={online ? 'Store is open' : 'Store is closed'} className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${online ? 'bg-[#22c55e]' : 'bg-[#bbb]'}`} />;
+}
+
 function ChatHeader({ status, onRefresh, refreshing, onClose }) {
+  const { storeAccepting: online } = useShop();
   return (
     <div className="flex items-center gap-3 border-b border-line p-4 md:px-5">
       <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft">
         <Headphones size={20} className="text-brand" />
-        <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-[#22c55e]" />
+        <OnlineDot online={online} />
       </span>
       <div className="min-w-0 flex-1">
         <h2 className="font-extrabold leading-tight">Chat with support</h2>
-        <p className="truncate text-xs text-muted">Lowest Price SG Mart team · replies here and in the app</p>
+        <p className="truncate text-xs text-muted">{online ? 'Lowest Price SG Mart team · replies here and in the app' : 'Replies when we’re open · here and in the app'}</p>
       </div>
       {status && <span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase ${status === 'RESOLVED' ? 'bg-[#f2f4f7] text-muted' : 'bg-[#effaf3] text-price'}`}>{status === 'RESOLVED' ? 'Resolved' : 'Open'}</span>}
       {onRefresh && (
@@ -93,7 +100,7 @@ function Faqs({ onContact }) {
 }
 
 function Chat({ onClose }) {
-  const { user } = useShop();
+  const { user, storeChat } = useShop();
   const location = useLocation();
   const [messages, setMessages] = useState([]);
   const [status, setStatus] = useState('');
@@ -111,7 +118,7 @@ function Chat({ onClose }) {
     if (!userId) return;
     const request = ++generation.current;
     try {
-      const { data: thread, error: e1 } = await supabase.from('support_threads').select('id,status').eq('user_id', userId).maybeSingle();
+      const { data: thread, error: e1 } = await supabase.from('support_threads').select('id,status').eq('user_id', userId).eq('channel', 'CUSTOMER').maybeSingle();
       if (e1) throw e1;
       const { data, error: e2 } = thread
         ? await supabase.from('support_messages').select('id,body,sender_role,created_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).order('id').limit(limit)
@@ -141,6 +148,13 @@ function Chat({ onClose }) {
   const count = messages.length;
   // Keep the newest message in view (scrolls the chat box only, not the page).
   useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [count]);
+
+  // The customer is looking at the chat: the store's messages up to now are read (clears the unread marks).
+  const { markSeen } = storeChat;
+  useEffect(() => {
+    const latest = messages.findLast((m) => m.sender_role !== 'CUSTOMER');
+    if (latest && document.visibilityState === 'visible') markSeen(latest.created_at);
+  }, [messages, markSeen]);
 
   const send = async (e) => {
     e.preventDefault();
@@ -230,13 +244,21 @@ function Chat({ onClose }) {
 }
 
 export default function HelpPage() {
-  const { user } = useShop();
+  useDocumentTitle('Help & support');
+  const { user, storeAccepting: online, storeChat } = useShop();
   const chat = useRef(null);
   const { search } = useLocation();
   // "/help?chat=1" (from an order page) opens the chat straight away.
   const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(search).has('chat'));
   // Opens the chat (from the card or "Contact support" in an FAQ) and brings it into view.
   const toChat = () => { setChatOpen(true); setTimeout(() => chat.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); };
+  // Opened through "?chat=1": also bring the chat into view (on arrival, or when the link is used on this page).
+  const viaParam = new URLSearchParams(search).has('chat');
+  useEffect(() => {
+    if (!viaParam) return;
+    const t = setTimeout(() => { setChatOpen(true); chat.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+    return () => clearTimeout(t);
+  }, [viaParam, search]);
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <div className="flex items-center gap-4">
@@ -255,11 +277,12 @@ export default function HelpPage() {
           <button onClick={toChat} className="group flex w-full items-center gap-4 p-5 text-left transition hover:bg-[#fafafa]">
             <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-soft">
               <Headphones size={22} className="text-brand" />
-              <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-[#22c55e]" />
+              <OnlineDot online={online} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-lg font-extrabold">Chat with support</span>
-              <span className="block text-sm text-muted">Didn’t find your answer? Message our team.</span>
+              {storeChat.message && <span className="block text-sm font-bold text-[#8a5a00]">The store sent you a message</span>}
+              <span className="block text-sm text-muted">Didn’t find your answer? Message our team.{online ? '' : ' Replies when we’re open.'}</span>
             </span>
             <ChevronRight size={20} className="shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-brand" />
           </button>

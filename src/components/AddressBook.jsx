@@ -90,13 +90,14 @@ export default function AddressBook() {
     catch (e) { notify(e.message); }
     finally { setBusyId(''); }
   };
+  // Each change is applied to the account's latest list (saveAddresses re-reads it first).
   const save = async (form) => {
     const address = { ...form, id: editing === 'new' ? newAddressId() : editing };
-    await saveAddresses(upsertAddress(addresses, address));
+    await saveAddresses((latest) => upsertAddress(latest, address));
     setEditing(null);
     notify(editing === 'new' ? 'Address saved' : 'Address updated');
   };
-  const remove = (a) => { if (window.confirm(`Delete this address?\n\n${formatAddress(a)}`)) change(removeAddress(addresses, a.id), 'Address deleted', a.id); };
+  const remove = (a) => { if (window.confirm(`Delete this address?\n\n${formatAddress(a)}`)) change((latest) => removeAddress(latest, a.id), 'Address deleted', a.id); };
 
   return (
     <div id="addresses" ref={box} className="card mt-6 scroll-mt-40">
@@ -130,7 +131,7 @@ export default function AddressBook() {
             <div className="flex items-center gap-1">
               {busyId === a.id && <Loader2 size={16} className="animate-spin text-muted" />}
               {!a.isPrimary && (
-                <button disabled={!!busyId || editing !== null} onClick={() => change(makePrimary(addresses, a.id), 'Primary address updated', a.id)} className="flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-bold text-brand hover:bg-brand-soft disabled:opacity-40"><Star size={15} /> Make primary</button>
+                <button disabled={!!busyId || editing !== null} onClick={() => change((latest) => makePrimary(latest, a.id), 'Primary address updated', a.id)} className="flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-bold text-brand hover:bg-brand-soft disabled:opacity-40"><Star size={15} /> Make primary</button>
               )}
               <button aria-label="Edit address" disabled={!!busyId || editing !== null} onClick={() => setEditing(a.id)} className="rounded-lg p-2 text-muted hover:bg-[#f2f4f7] hover:text-ink disabled:opacity-40"><Pencil size={16} /></button>
               <button aria-label="Delete address" disabled={!!busyId || editing !== null} onClick={() => remove(a)} className="rounded-lg p-2 text-muted hover:bg-[#fef2f2] hover:text-[#b91c1c] disabled:opacity-40"><Trash2 size={16} /></button>

@@ -25,3 +25,27 @@ export function reconcile(cart, packs) {
     return [{ id: l.id, quantity: Math.min(p.stock, Math.max(p.minimum, Math.floor(Number(l.quantity) || 0))) }];
   });
 }
+
+/**
+ * Delivery or pickup for the cart's packs. `choice` is what the customer picked ('' = nothing yet).
+ * blocked: packs that can't be ordered that way; problem: the message for them.
+ */
+export function fulfilmentFor(packs, choice) {
+  const pickupOnly = packs.filter((p) => !p.delivery);
+  const deliveryOnly = packs.filter((p) => !p.pickup);
+  const method = choice || (deliveryOnly.length && !pickupOnly.length ? 'DELIVERY' : 'PICKUP');
+  const pickup = method === 'PICKUP';
+  const blocked = pickup ? deliveryOnly : pickupOnly;
+  const canSwitch = !(pickup ? pickupOnly : deliveryOnly).length;
+  const problem = blocked.length
+    ? `${blocked.map((p) => p.name).join(', ')} can’t be ordered for ${pickup ? 'store pickup' : 'delivery'}. Remove ${blocked.length === 1 ? 'it' : 'them'}${canSwitch ? ` or choose ${pickup ? 'delivery' : 'store pickup'}` : ''} to continue.`
+    : '';
+  return { method, pickup, blocked, problem };
+}
+
+/** The server's quote with the chosen slot's fee in place of the standard delivery fee. */
+export function withSlotFee(quote, slot) {
+  if (!slot) return quote;
+  const deliveryFee = Number(slot.fee) || 0;
+  return { ...quote, deliveryFee, total: Math.round((Number(quote.total) - Number(quote.deliveryFee || 0) + deliveryFee) * 100) / 100 };
+}

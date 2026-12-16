@@ -1,38 +1,11 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { createCartSyncer, normalizeLines } from './cartSyncCore';
 import { supabase } from './supabase';
 
 // The signed-in customer's cart, shared with the mobile app (table customer_carts,
 // migration 20261212420000_customer_carts.sql in the admin repo). Only ids and quantities are stored;
-// prices always come from the live catalogue and checkout. Same rules as the app's src/lib/cartSync.ts.
-
-/** Stable form for comparing carts: positive whole quantities, one line per product, in cart order. */
-export function normalizeLines(lines) {
-  const out = [];
-  for (const l of lines ?? []) {
-    const q = Math.floor(Number(l?.quantity));
-    if (!l?.id || !(q > 0)) continue;
-    const have = out.find((x) => x.id === l.id);
-    if (have) have.quantity += q; else out.push({ id: l.id, quantity: q });
-  }
-  return out.slice(0, 200);
-}
-
-export const sameLines = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/**
- * Nothing changed in this browser since the last sync: take the account's cart (it may have changed in the app).
- * Otherwise (e.g. a cart filled before signing in): keep both, with the larger quantity of any product in both.
- */
-export function resolveCart(local, remote, lastSynced) {
-  if (remote === null) return local;
-  if (lastSynced && sameLines(local, lastSynced)) return remote;
-  const merged = remote.map((r) => ({ ...r }));
-  for (const l of local) {
-    const m = merged.find((x) => x.id === l.id);
-    if (m) m.quantity = Math.max(m.quantity, l.quantity); else merged.push({ ...l });
-  }
-  return normalizeLines(merged);
-}
+// prices always come from the live catalogue and checkout. Same rules as the app's src/lib/cartSync.ts;
+// the rules themselves are in cartSyncCore.js.
 
 async function fetchRemoteCart(userId) {
   const { data, error } = await supabase.from('customer_carts').select('items').eq('user_id', userId).maybeSingle();
@@ -45,67 +18,73 @@ async function pushRemoteCart(userId, items) {
   if (error) throw error;
 }
 
+// Throws when the session could not be checked (e.g. offline), so the save is tried again later.
+async function isSignedInAs(userId) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session?.user.id === userId;
+}
+
 const syncedKey = (userId) => `lpsg:cart-synced:${userId}`;
-const readSynced = (userId) => { try { return JSON.parse(localStorage.getItem(syncedKey(userId)) ?? 'null'); } catch { return null; } };
+const readSynced = (userId) => {
+  try { const v = JSON.parse(localStorage.getItem(syncedKey(userId)) ?? 'null'); return v ? normalizeLines(v) : null; } catch { return null; }
+};
 const writeSynced = (userId, lines) => { try { localStorage.setItem(syncedKey(userId), JSON.stringify(lines)); } catch { /* storage unavailable */ } };
 
 /**
- * Keeps a signed-in customer's cart the same here and in the app: pulls the account's cart on sign-in and
- * when the tab becomes visible again, and saves every change about a second later. Guests are not affected.
+ * Keeps a signed-in customer's cart the same here and in the app: pulls the account's cart on sign-in,
+ * when the tab becomes visible again and live when another device changes it (realtime on customer_carts),
+ * and saves every change about a second later. A failed save is retried (also when back online or focused).
+ * Guests are not affected.
  */
 export function useCartSync(userId, cart, setCart, productById) {
   const cartRef = useRef(cart);
   const productsRef = useRef(productById);
-  const synced = useRef(null);
-  const pulledFor = useRef(null);
-  const pulling = useRef(false);
+  const syncer = useRef(null);
   useEffect(() => { cartRef.current = cart; productsRef.current = productById; });
-
-  const pull = useCallback(async (uid) => {
-    const byId = productsRef.current;
-    if (!byId?.size || pulling.current) return;
-    pulling.current = true;
-    try {
-      const remote = await fetchRemoteCart(uid);
-      const last = readSynced(uid);
-      const local = normalizeLines(cartRef.current);
-      const next = resolveCart(local, remote, last ? normalizeLines(last) : null).filter((l) => byId.has(l.id));
-      if (!sameLines(local, next)) setCart(next.map((l) => ({ ...byId.get(l.id), quantity: l.quantity })));
-      if (remote === null || !sameLines(remote, next)) await pushRemoteCart(uid, next);
-      synced.current = next;
-      pulledFor.current = uid;
-      writeSynced(uid, next);
-    } catch (e) {
-      console.warn('cart sync', e);
-    } finally {
-      pulling.current = false;
-    }
-  }, [setCart]);
 
   const hasProducts = !!productById?.size;
   useEffect(() => {
-    if (!userId) { pulledFor.current = null; synced.current = null; return; }
-    if (!hasProducts || pulledFor.current === userId) return;
-    const t = setTimeout(() => void pull(userId), 0);
-    return () => clearTimeout(t);
-  }, [userId, hasProducts, pull]);
-
-  useEffect(() => {
-    const onVis = () => { if (document.visibilityState === 'visible' && userId && pulledFor.current === userId) void pull(userId); };
+    if (!userId || !hasProducts) return;
+    const s = createCartSyncer({
+      load: () => fetchRemoteCart(userId),
+      save: (lines) => pushRemoteCart(userId, lines),
+      isSignedIn: () => isSignedInAs(userId),
+      readSynced: () => readSynced(userId),
+      writeSynced: (lines) => writeSynced(userId, lines),
+      getCart: () => normalizeLines(cartRef.current),
+      setCart: (lines) => {
+        const next = lines.map((l) => ({ ...productsRef.current.get(l.id), quantity: l.quantity }));
+        cartRef.current = next; // right away, so a check before the next render doesn't see the old cart
+        setCart(next);
+      },
+      isKnown: (id) => productsRef.current.has(id),
+      onError: (e) => console.warn('cart sync', e),
+    });
+    syncer.current = s;
+    const first = setTimeout(() => s.pull(), 0);
+    const onVis = () => { if (document.visibilityState === 'visible') s.wake(); };
+    const onOnline = () => s.wake();
+    const onFocus = () => s.retry();
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, [userId, pull]);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('focus', onFocus);
+    // Another device (the app, another tab) changed the account's cart: pull it. Our own saves come back
+    // through realtime too and are ignored, so there is no loop.
+    const channel = supabase.channel(`web-cart:${userId}:${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'customer_carts', filter: `user_id=eq.${userId}` },
+        (payload) => s.remoteChanged(Array.isArray(payload.new?.items) ? normalizeLines(payload.new.items) : null))
+      .subscribe();
+    return () => {
+      s.stop();
+      syncer.current = null;
+      clearTimeout(first);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('focus', onFocus);
+      supabase.removeChannel(channel);
+    };
+  }, [userId, hasProducts, setCart]);
 
-  useEffect(() => {
-    if (!userId || pulledFor.current !== userId) return;
-    const local = normalizeLines(cart);
-    if (synced.current && sameLines(local, synced.current)) return;
-    const t = setTimeout(() => {
-      // Skip if the customer signed out meanwhile (sign-out empties the cart in this browser).
-      supabase.auth.getSession()
-        .then(({ data }) => (data.session?.user.id === userId ? pushRemoteCart(userId, local).then(() => { synced.current = local; writeSynced(userId, local); }) : undefined))
-        .catch((e) => console.warn('cart save', e));
-    }, 900);
-    return () => clearTimeout(t);
-  }, [cart, userId]);
+  useEffect(() => { syncer.current?.cartChanged(); }, [cart]);
 }

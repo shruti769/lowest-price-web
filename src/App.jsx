@@ -1,3 +1,4 @@
+import TestPaymentMonitor from './components/TestPaymentMonitor';
 import { lazy } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ShopProvider } from './store/ShopContext';
@@ -71,6 +72,7 @@ export default function App() {
   return (
     <ShopProvider>
       <BrowserRouter>
+        <TestPaymentMonitor />
         <AppRoutes />
       </BrowserRouter>
     </ShopProvider>

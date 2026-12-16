@@ -2,13 +2,14 @@
 // promotions and flash sales are computed exactly the same way.
 import { supabase } from './supabase';
 
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=500&q=80';
+// Shown for products without a photo. A path on this website only: never sent to the server (see Checkout).
+export const FALLBACK_IMAGE = '/img/product-placeholder.svg';
 
 export async function fetchSharedCatalogue(productIds) {
   const now = new Date().toISOString();
   let productQuery = supabase
     .from('products')
-    .select('id,name,price,subtitle,size,description,origin_country,nutrition_allergens,storage_instructions,ingredients,stock_quantity,bcrs_eligible,bcrs_containers,category_id,product_images(image_url,is_primary,sort_order)')
+    .select('id,name,price,subtitle,size,description,origin_country,nutrition_allergens,storage_instructions,ingredients,stock_quantity,bcrs_eligible,bcrs_containers,category_id,pickup,delivery,product_images(image_url,is_primary,sort_order)')
     .eq('is_active', true)
     .order('sort_order')
     .order('created_at', { ascending: false });
@@ -68,6 +69,10 @@ export async function fetchSharedCatalogue(productIds) {
         image: images[0]?.image_url || FALLBACK_IMAGE,
         images: images.map((i) => i.image_url).filter(Boolean),
         bcrsContainerCount: p.bcrs_eligible ? Math.max(1, p.bcrs_containers) : undefined,
+        // false: the store sells it for delivery only (hidden from add-to-cart in store pickup mode).
+        pickup: p.pickup !== false,
+        // false: the store sells it for store pickup only (hidden from add-to-cart in delivery mode).
+        delivery: p.delivery !== false,
       };
     });
 

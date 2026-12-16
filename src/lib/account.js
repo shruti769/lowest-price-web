@@ -180,6 +180,8 @@ export async function fetchMyOrders(userId) {
     supabase.from('wholesale_orders').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     supabase.from('retail_orders').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
   ]);
+  const failed = [retail, pickup, wholesale].filter((r) => r.error).length;
+  if (failed === 3) throw new Error('Could not load your orders.');
   const out = [];
   if (!retail.error)
     out.push(...(retail.data ?? []).map((r) => ({ ...r.order_snapshot, key: `RT-${r.id}`, kind: 'retail', rawStatus: r.status, retailOrderId: r.id, placedAt: r.created_at, status: retailStatus(r.status) })));
@@ -189,7 +191,10 @@ export async function fetchMyOrders(userId) {
       .map((r) => ({ ...r.order_snapshot, key: `PK-${r.id}`, kind: 'pickup', bookingId: r.id, rawStatus: r.status, placedAt: r.created_at, status: r.status === 'CANCELLED' ? 'CANCELLED' : r.status === 'COLLECTED' ? 'DELIVERED' : 'ACTIVE' })));
   if (!wholesale.error)
     out.push(...(wholesale.data ?? []).map((r) => ({ ...r.order_snapshot, key: `WH-${r.id}`, kind: 'wholesale', wholesaleOrderId: r.id, rawStatus: r.status, placedAt: r.created_at, itemCount: (r.order_snapshot?.items ?? []).reduce((n, i) => n + i.quantity, 0), status: ['CANCELLED', 'REJECTED'].includes(r.status) ? 'CANCELLED' : ['COLLECTED', 'DELIVERED'].includes(r.status) ? 'DELIVERED' : 'ACTIVE' })));
-  return out.sort((a, b) => new Date(b.placedAt) - new Date(a.placedAt));
+  const sorted = out.sort((a, b) => new Date(b.placedAt) - new Date(a.placedAt));
+  // Some lists failed: the page says so (with Retry) instead of showing a shorter list as complete.
+  sorted.incomplete = failed > 0;
+  return sorted;
 }
 
 export async function fetchRetailOrder(id) {
@@ -210,9 +215,20 @@ export async function fetchPickupOrder(id) {
   return data;
 }
 
+// Store pickup paid in cash: the server stores 'Cash at pickup' (older orders say 'Cash on delivery').
+export const isCash = (method) => /cash/i.test(method ?? '');
+export const paymentLabel = (snap, paid) =>
+  (isCash(snap?.paidWith) && snap?.fulfillmentMode === 'STORE_PICKUP' ? (paid ? 'Cash at pickup' : 'Pay at pickup') : snap?.paidWith ?? '');
+
 export async function cancelRetailOrder(id) {
   const { error } = await supabase.rpc('manage_retail_order', { p_id: id, p_action: 'CANCEL' });
   if (error) throw error;
+}
+
+// Wholesale orders waiting for the store, and store pickup bookings the store has not started on.
+export async function cancelMyOrder(kind, id) {
+  const { error } = await supabase.rpc('cancel_my_order', { p_kind: kind, p_id: id });
+  if (error) throw new Error(error.message || 'Could not cancel the order. Please try again.');
 }
 
 export async function bookOrder({ requestKey, order, voucher, points, pickup }) {

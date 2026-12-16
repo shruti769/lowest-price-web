@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Heart, Share2, ShieldCheck, Star, Store, Truck } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
@@ -6,20 +6,35 @@ import { supabase } from '../lib/supabase';
 import { QuantityControl } from '../components/ProductCard';
 import { ProductShelf } from '../components/Shelves';
 import { bcrsLabel, discountPercent, sgd } from '../lib/format';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 function useReviews(productId) {
   const [reviews, setReviews] = useState([]);
   const [summary, setSummary] = useState({ count: 0, average: 0 });
+  const current = useRef(productId);
+  useEffect(() => { current.current = productId; }, [productId]);
   const load = useCallback(async () => {
     if (!productId) return;
     const [page, stats] = await Promise.all([
       supabase.rpc('product_review_page', { p_product_id: productId, p_offset: 0 }),
       supabase.rpc('product_review_summary', { p_product_id: productId }),
     ]);
+    if (current.current !== productId) return; // moved on to another product meanwhile
     if (!page.error) setReviews(page.data ?? []);
     if (!stats.error) setSummary({ count: Number(stats.data?.[0]?.review_count ?? 0), average: Number(stats.data?.[0]?.average_rating ?? 0) });
   }, [productId]);
-  useEffect(() => { const t = setTimeout(load, 0); return () => clearTimeout(t); }, [load]);
+  // Live like the app: reloaded when this product's reviews change (product_review_updates, see
+  // lib/reviewSummaries.js), and every 30s while the tab is visible as a fallback.
+  useEffect(() => {
+    if (!productId) return;
+    const first = setTimeout(load, 0);
+    let soon;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    const channel = supabase.channel(`web-product-reviews:${productId}:${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_review_updates', filter: `product_id=eq.${productId}` }, () => { clearTimeout(soon); soon = setTimeout(load, 300); })
+      .subscribe();
+    return () => { clearTimeout(first); clearTimeout(soon); clearInterval(timer); supabase.removeChannel(channel); };
+  }, [productId, load]);
   return { reviews, summary, reload: load };
 }
 
@@ -69,8 +84,9 @@ function ReviewForm({ productId, onSaved }) {
 
 export default function Product() {
   const { id } = useParams();
-  const { productById, catalogue, loading, isWishlisted, toggleWishlist, settings, notify } = useShop();
+  const { productById, catalogue, loading, isWishlisted, toggleWishlist, notify } = useShop();
   const product = productById.get(id);
+  useDocumentTitle(product?.name ?? (loading ? 'Product' : 'Product not available'), { noindex: !product && !loading });
   const [selected, setSelected] = useState({ id, index: 0 });
   const active = selected.id === id ? selected.index : 0;
   const setActive = (index) => setSelected({ id, index });
@@ -152,27 +168,28 @@ export default function Product() {
             <button onClick={share} aria-label="Share" className="flex h-12 w-12 items-center justify-center rounded-xl border border-line hover:border-brand hover:text-brand"><Share2 size={20} /></button>
           </div>
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <div className="flex items-center gap-3 rounded-2xl border border-line p-4">
-              <Truck className="text-brand" /><div><p className="text-sm font-bold">Delivery</p><p className="text-xs text-muted">{settings.deliveryFee === 0 ? 'Free delivery' : `From ${sgd(settings.deliveryFee)}`} · today or tomorrow</p></div>
+          {/* Only the ways the store really offers this product (products.delivery / products.pickup). */}
+          {(product.delivery !== false || product.pickup !== false) && (
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {product.delivery !== false && (
+                <div className="flex items-center gap-3 rounded-2xl border border-line p-4">
+                  <Truck className="text-brand" /><div><p className="text-sm font-bold">Delivery</p><p className="text-xs text-muted">Available times and fees are shown at checkout</p></div>
+                </div>
+              )}
+              {product.pickup !== false && (
+                <div className="flex items-center gap-3 rounded-2xl border border-line p-4">
+                  <Store className="text-brand" /><div><p className="text-sm font-bold">Store pickup</p><p className="text-xs text-muted">No delivery fee · collect from the store</p></div>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-line p-4">
-              <Store className="text-brand" /><div><p className="text-sm font-bold">Store pickup</p><p className="text-xs text-muted">Free · ready in minutes</p></div>
-            </div>
-          </div>
+          )}
 
           <button onClick={() => setGuarantee((v) => !v)} className="mt-4 flex w-full items-center gap-3 rounded-2xl bg-[#effaf3] p-4 text-left">
             <ShieldCheck className="text-[#00813e]" />
             <span className="flex-1 text-sm font-bold text-[#00813e]">Lowest Price SG MART Guarantee</span>
             <ChevronDown size={18} className={`text-[#986b64] transition ${guarantee ? 'rotate-180' : ''}`} />
           </button>
-          {guarantee && <p className="px-4 pt-2 text-sm text-muted">Found it cheaper nearby? We credit the difference to your LP Wallet after verification.</p>}
-
-          <div className="mt-6 grid grid-cols-4 gap-2">
-            {[['freshness', 'Freshness'], ['premium-grade', 'Premium grade'], ['cold-chain', 'Cold chain'], ['pesticide-free', 'Quality checked']].map(([img, label]) => (
-              <div key={img} className="rounded-xl bg-[#f8f9fb] p-3 text-center"><img src={`/img/${img}.svg`} alt="" className="mx-auto h-8 w-8" /><p className="mt-1 text-[10px] font-semibold text-muted">{label}</p></div>
-            ))}
-          </div>
+          {guarantee && <p className="px-4 pt-2 text-sm text-muted">Found it cheaper nearby? <Link to="/help?chat=1" className="font-bold text-brand">Tell us in the store chat</Link> and the store will check it for you.</p>}
 
           {info.length > 0 && (
             <div className="mt-8 divide-y divide-line border-y border-line">

@@ -1,9 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, Bell, BellOff, Check, ChevronDown, ChevronRight, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
+import { ArrowLeft, Loader2, Bell, BellOff, Check, ChevronDown, ChevronRight, Headphones, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { searchProducts } from '../lib/catalogue';
+import { supabase } from '../lib/supabase';
 import { sgd } from '../lib/format';
+import { useOrderAlerts } from '../lib/useOrderAlerts';
 import CartPanel from './CartPanel';
 import StoreStatusBanner from './StoreStatusBanner';
 
@@ -29,7 +31,7 @@ function DeliveryPicker() {
     <div ref={ref} className="relative min-w-0">
       <button onClick={() => setOpen((v) => !v)} className="flex min-w-0 items-center text-left">
         <span className="min-w-0">
-          <span className="block text-[15px] font-extrabold leading-tight text-[#1f1f1f] md:text-[17px]">{pickup ? 'Store pickup' : 'Delivery today'}</span>
+          <span className="block text-[15px] font-extrabold leading-tight text-[#1f1f1f] md:text-[17px]">{pickup ? 'Store pickup' : 'Home delivery'}</span>
           <span className="flex items-center gap-0.5 truncate text-xs text-[#666] md:text-[12.5px]">
             <span className="truncate">{pickup ? (pickupSelection?.hubName ?? 'Choose a pickup hub') : `${settings.deliveryFee === 0 ? 'Free delivery' : `Delivery ${sgd(settings.deliveryFee)}`} · Min S$${settings.minimumOrder}`}</span>
             <ChevronDown size={14} className={`shrink-0 transition ${open ? 'rotate-180' : ''}`} />
@@ -39,7 +41,7 @@ function DeliveryPicker() {
       {open && (
         <div className="absolute left-0 top-full z-50 mt-3 w-80 rounded-2xl border border-line bg-white p-2 shadow-[0_12px_32px_rgba(0,0,0,0.12)]">
           <p className="px-3 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-wider text-muted">How do you want your order?</p>
-          {[['ONLINE_DELIVERY', Truck, 'Online delivery', 'Express or scheduled, today or tomorrow'], ['STORE_PICKUP', Store, 'Store pickup', 'Free · ready in minutes at our hubs']].map(([k, Icon, t, s]) => {
+          {[['ONLINE_DELIVERY', Truck, 'Online delivery', 'Choose an express or scheduled slot at checkout'], ['STORE_PICKUP', Store, 'Store pickup', 'No delivery fee · collect from the store']].map(([k, Icon, t, s]) => {
             const on = mode === k;
             return (
               <button key={k} onClick={() => { setMode(k); setOpen(false); }} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition ${on ? 'border-brand/40 bg-brand-soft' : 'border-transparent hover:bg-[#f7f7f7]'}`}>
@@ -113,40 +115,114 @@ function SearchBox({ autoFocus, onDone }) {
   );
 }
 
-function Notifications() {
-  const { announcements } = useShop();
+// "Read up to" time for notifications. Shared contract with the app: signed in, it is kept on the account
+// (auth user metadata `notifications_read_at`, ISO string) so it follows the customer across devices, plus a copy
+// in this browser; guests keep it in this browser only. The later of the two counts.
+const readKey = (userId) => `lpsg:notifications-read:${userId ?? 'guest'}`;
+const readStoredMs = (key) => {
+  try { const v = localStorage.getItem(key); const ms = v ? new Date(v).getTime() : 0; return Number.isFinite(ms) ? ms : 0; } catch { return 0; }
+};
+const isoMs = (iso) => { const ms = iso ? new Date(iso).getTime() : 0; return Number.isFinite(ms) ? ms : 0; };
+
+// Same grouping as the app's notifications screen: Today, Yesterday, then the date.
+function notificationDayLabel(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Earlier';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  const daysAgo = Math.round((today.getTime() - day.getTime()) / 86400000);
+  if (daysAgo === 0) return 'Today';
+  if (daysAgo === 1) return 'Yesterday';
+  return date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+function Notifications({ orderAlerts }) {
+  const { announcements: fromStore, user } = useShop();
+  const { orderAlertList, browserAlerts } = orderAlerts;
+  // Updates of the customer's own orders (this browser only) together with the store's notifications.
+  const announcements = useMemo(() => [...orderAlertList.map((a) => ({ ...a, category: 'ORDERS' })), ...fromStore].sort((a, b) => isoMs(b.createdAt) - isoMs(a.createdAt)), [orderAlertList, fromStore]);
   const [open, setOpen] = useState(false);
+  const key = readKey(user?.id);
+  const [marked, setMarked] = useState({}); // key -> ms, marked read in this tab
+  const readAt = Math.max(marked[key] ?? readStoredMs(key), isoMs(user?.user_metadata?.notifications_read_at));
+  const isUnread = (a) => isoMs(a.createdAt) > readAt;
+  const unread = announcements.some(isUnread);
+  const markAllRead = () => {
+    const iso = new Date().toISOString();
+    setMarked((m) => ({ ...m, [key]: new Date(iso).getTime() }));
+    try { localStorage.setItem(key, iso); } catch { /* storage unavailable */ }
+    if (user) supabase.auth.updateUser({ data: { notifications_read_at: iso } }).catch(() => undefined);
+  };
   const [tab, setTab] = useState('ALL');
-  const visible = tab === 'ALL' ? announcements : announcements.filter((a) => a.category === tab);
+  // Admin sets each notification's category to ORDERS, OFFERS or ACCOUNT (customer_announcements check);
+  // only tabs that have notifications are shown.
+  const categoryOf = (a) => String(a.category ?? '').toUpperCase();
+  const tabs = ['ALL', ...['ORDERS', 'OFFERS', 'ACCOUNT'].filter((t) => announcements.some((a) => categoryOf(a) === t))];
+  const current = tabs.includes(tab) ? tab : 'ALL';
+  const visible = current === 'ALL' ? announcements : announcements.filter((a) => categoryOf(a) === current);
   const ref = useRef(null);
   useClickOutside(ref, () => setOpen(false));
   return (
     <div ref={ref} className="relative">
       <button aria-label="Notifications" onClick={() => setOpen((v) => !v)} className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#333] transition hover:bg-[#f4f4f4]">
         <Bell size={19} />
-        {announcements.length > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full border-2 border-white bg-alert" />}
+        {unread && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full border-2 border-white bg-alert" />}
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(340px,90vw)] rounded-2xl border border-line bg-white p-3 shadow-xl">
-          <p className="px-1 pb-2 font-extrabold">Notifications</p>
+          <div className="flex items-center justify-between px-1 pb-2">
+            <p className="font-extrabold">Notifications</p>
+            {unread && <button onClick={markAllRead} className="text-xs font-extrabold text-brand">MARK ALL READ</button>}
+          </div>
           <div className="mb-2 flex gap-1 border-b border-line">
-            {['ALL', 'ORDERS', 'OFFERS', 'ACCOUNT'].map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-2.5 py-1.5 text-xs font-extrabold ${tab === t ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>{t}</button>
+            {tabs.map((t) => (
+              <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-2.5 py-1.5 text-xs font-extrabold ${current === t ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>{t}</button>
             ))}
           </div>
           <div className="max-h-96 space-y-2 overflow-y-auto">
-            {visible.length ? visible.map((a) => (
-              <div key={a.id} className="rounded-xl bg-[#f8f8f8] p-3"><p className="text-sm font-bold">{a.title}</p><p className="mt-0.5 text-xs text-muted">{a.body}</p></div>
+            {visible.length ? groupByDay(visible).map((g) => (
+              <div key={g.label} className="space-y-2">
+                <p className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-extrabold uppercase tracking-wider text-muted">
+                  {g.label}{g.items.some(isUnread) && <span className="h-1.5 w-1.5 rounded-full bg-alert" />}
+                </p>
+                {g.items.map((a) => {
+                  const cls = `block rounded-xl p-3 ${isUnread(a) ? 'bg-brand-soft/60' : 'bg-[#f8f8f8]'}`;
+                  const inner = (
+                    <>
+                      <p className="flex items-center gap-1.5 text-sm font-bold">{isUnread(a) && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}{a.title}</p>
+                      <p className="mt-0.5 text-xs text-muted">{a.body}</p>
+                    </>
+                  );
+                  return a.to ? <Link key={a.id} to={a.to} onClick={() => setOpen(false)} className={cls}>{inner}</Link> : <div key={a.id} className={cls}>{inner}</div>;
+                })}
+              </div>
             )) : <div className="py-8 text-center text-sm text-muted"><BellOff className="mx-auto mb-2 text-[#ccc]" />No notifications yet</div>}
           </div>
+          {browserAlerts.supported && (
+            <button onClick={browserAlerts.toggle} aria-pressed={browserAlerts.on} className="mt-2 flex w-full items-center gap-2 border-t border-line px-1 pt-2.5 text-left text-xs font-bold text-brand">
+              {browserAlerts.on ? <BellOff size={14} /> : <Bell size={14} />}{browserAlerts.on ? 'Turn off browser alerts for my orders' : 'Turn on browser alerts for my orders'}
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
+function groupByDay(items) {
+  const groups = [];
+  for (const a of items) {
+    const label = notificationDayLabel(a.createdAt);
+    const g = groups.find((x) => x.label === label);
+    if (g) g.items.push(a); else groups.push({ label, items: [a] });
+  }
+  return groups;
+}
+
 function AccountMenu() {
-  const { user, signOut, profile } = useShop();
+  const { user, signOut, profile, storeChat } = useShop();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useClickOutside(ref, () => setOpen(false));
@@ -156,14 +232,14 @@ function AccountMenu() {
   return (
     <div ref={ref} className="relative hidden md:block">
       <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 px-2 text-[16px] font-semibold text-[#333] transition hover:text-ink">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-[13px] font-extrabold text-brand">{initial}</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-[13px] font-extrabold text-brand">{initial}</span>{storeChat.message && <span className="h-2 w-2 rounded-full bg-alert" aria-label="New message from the store" />}
         Account <ChevronDown size={15} className={`transition ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-3 w-60 rounded-2xl border border-line bg-white p-2 shadow-xl">
           <p className="px-3 pb-2 pt-1 text-sm font-extrabold">{profile?.fullName || 'My Account'}<span className="block text-xs font-normal text-muted">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : ''}</span></p>
-          {[['/orders', Package, 'My Orders'], ['/wishlist', Heart, 'Wishlist'], ['/offers', Tag, 'Offers & Vouchers'], ['/account', User, 'Account & Points']].map(([to, Icon, l]) => (
-            <Link key={to} to={to} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-[#f7f7f7]"><Icon size={16} className="text-muted" /> {l}</Link>
+          {[['/orders', Package, 'My Orders'], ['/wishlist', Heart, 'Wishlist'], ['/offers', Tag, 'Offers & Vouchers'], ['/account', User, 'Account & Points'], ['/help', Headphones, 'Help & chat']].map(([to, Icon, l]) => (
+            <Link key={to} to={to} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-[#f7f7f7]"><Icon size={16} className="text-muted" /> {l}{to === '/help' && storeChat.message && <span className="ml-auto h-2 w-2 rounded-full bg-alert" aria-label="New message from the store" />}</Link>
           ))}
           <button onClick={() => { signOut(); setOpen(false); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#b91c1c] hover:bg-[#fef2f2]"><LogOut size={16} /> Log out</button>
         </div>
@@ -172,8 +248,8 @@ function AccountMenu() {
   );
 }
 
-function Header({ onOpenCart }) {
-  const { totals, user } = useShop();
+function Header({ onOpenCart, orderAlerts }) {
+  const { totals, basketTotal, user, storeChat } = useShop();
   const location = useLocation();
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
@@ -183,13 +259,13 @@ function Header({ onOpenCart }) {
         <div className="min-w-0 flex-1 md:shrink-0 md:flex-none md:px-8"><DeliveryPicker /></div>
         <div className="hidden flex-1 md:block md:max-w-3xl"><SearchBox /></div>
         <div className="flex items-center gap-1 md:ml-auto md:gap-4 md:pl-6 md:pr-6">
-          <Notifications />
+          <Notifications orderAlerts={orderAlerts} />
           <AccountMenu />
-          <Link to={user ? '/account' : '/login'} state={user ? undefined : { background: location }} aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f4f4f4] md:hidden"><User size={20} /></Link>
+          <Link to={user ? '/account' : '/login'} state={user ? undefined : { background: location }} aria-label="Account" className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#f4f4f4] md:hidden"><User size={20} />{storeChat.message && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-alert" aria-label="New message from the store" />}</Link>
           <button onClick={onOpenCart} className={`hidden h-12 items-center gap-2.5 rounded-xl px-4 transition md:flex ${totals.itemCount ? 'bg-brand text-white hover:bg-brand-dark' : 'bg-[#f1f1f1] text-[#555] hover:bg-[#e8e8e8]'}`}>
             <ShoppingCart size={20} />
             {totals.itemCount ? (
-              <span className="text-left leading-tight"><span className="block text-[12px] font-bold">{totals.itemCount} item{totals.itemCount > 1 ? 's' : ''}</span><span className="block text-[13px] font-extrabold">{sgd(totals.subtotal)}</span></span>
+              <span className="text-left leading-tight"><span className="block text-[12px] font-bold">{totals.itemCount} item{totals.itemCount > 1 ? 's' : ''}</span><span className="block text-[13px] font-extrabold">{sgd(basketTotal)}</span></span>
             ) : <span className="text-sm font-extrabold">My Cart</span>}
           </button>
         </div>
@@ -241,7 +317,7 @@ function Footer() {
 }
 
 function MobileCartBar({ onOpenCart }) {
-  const { totals, cart } = useShop();
+  const { totals, basketTotal, cart } = useShop();
   const { pathname } = useLocation();
   if (!totals.itemCount || ['/cart', '/checkout'].some((p) => pathname.startsWith(p))) return null;
   return (
@@ -250,7 +326,7 @@ function MobileCartBar({ onOpenCart }) {
         <span className="flex -space-x-3">
           {cart.slice(0, 3).map((l) => <img key={l.id} src={l.image} alt="" className="h-9 w-9 rounded-lg border-2 border-white bg-white object-contain" />)}
         </span>
-        <span className="flex-1 text-left leading-tight"><span className="block text-sm font-extrabold">View cart</span><span className="text-xs opacity-90">{totals.itemCount} item{totals.itemCount > 1 ? 's' : ''} · {sgd(totals.subtotal)}</span></span>
+        <span className="flex-1 text-left leading-tight"><span className="block text-sm font-extrabold">View cart</span><span className="text-xs opacity-90">{totals.itemCount} item{totals.itemCount > 1 ? 's' : ''} · {sgd(basketTotal)}</span></span>
         <ChevronRight />
       </button>
     </div>
@@ -286,12 +362,13 @@ export default function Layout() {
   const { pathname } = useLocation();
   const [cartOpen, setCartOpen] = useState(false);
   const navigate = useNavigate();
-  const { settings } = useShop();
+  const { settings, user, authReady, notify } = useShop();
+  const orderAlerts = useOrderAlerts({ userId: user?.id ?? null, authReady, notify, navigate });
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const openCart = () => (window.innerWidth < 768 ? navigate('/cart') : setCartOpen(true));
   return (
     <div className="flex min-h-screen flex-col">
-      <Header onOpenCart={openCart} />
+      <Header onOpenCart={openCart} orderAlerts={orderAlerts} />
       {!settings.storeIsOpen ? (
         <div role="status" className="bg-[#fff0f0] px-4 py-2.5 text-center text-sm font-bold text-[#b42318]">Store is currently closed. You can browse, but orders are paused.</div>
       ) : <StoreStatusBanner />}

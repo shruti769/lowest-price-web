@@ -1,6 +1,7 @@
 // Ports of the customer app's LivePickup + DeliverySlotPicker, using the same tables/RPCs.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Clock, MapPin, Navigation, Phone, ShoppingBag, Store, Timer, Wifi, Zap } from 'lucide-react';
+import { pollWhileVisible } from '../lib/pollWhileVisible';
 import { supabase } from '../lib/supabase';
 import { useShop } from '../store/ShopContext';
 import { ProductShelf } from './Shelves';
@@ -40,8 +41,8 @@ function usePickupData() {
       }
     };
     load();
-    const t = setInterval(load, 30000);
-    return () => { alive = false; clearInterval(t); };
+    const stop = pollWhileVisible(load, 30000);
+    return () => { alive = false; stop(); };
   }, []);
   return { data, error };
 }
@@ -52,7 +53,7 @@ export function PickupPicker({ showProducts = false }) {
   const [hubId, setHubId] = useState(pickupSelection?.hubId ?? '');
   const [now, setNow] = useState(() => new Date());
   const [usage, setUsage] = useState({});
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => pollWhileVisible(() => setNow(new Date()), 30000), []);
 
   const hub = data?.hubs.find((h) => h.id === (pickupSelection?.hubId || hubId)) ?? data?.hubs[0];
 
@@ -64,8 +65,8 @@ export function PickupPicker({ showProducts = false }) {
       if (alive && !e) setUsage(Object.fromEntries((rows ?? []).map((x) => [new Date(x.pickup_at).toISOString(), Number(x.booked)])));
     };
     load();
-    const t = setInterval(load, 15000);
-    return () => { alive = false; clearInterval(t); };
+    const stop = pollWhileVisible(load, 15000);
+    return () => { alive = false; stop(); };
   }, [hub]);
 
   useEffect(() => {
@@ -224,8 +225,8 @@ export function DeliverySlotPicker({ value, onChange, onSelectionChange }) {
       finally { if (alive) setLoading(false); }
     };
     load();
-    const t = setInterval(load, 15000);
-    return () => { alive = false; clearInterval(t); };
+    const stop = pollWhileVisible(load, 15000);
+    return () => { alive = false; stop(); };
   }, [retry]);
 
   useEffect(() => { if (!loading && !error && value && !slots.some((s) => s.id === value)) onChange(''); }, [slots, value, onChange, loading, error]);
@@ -269,7 +270,7 @@ export function DeliverySlotPicker({ value, onChange, onSelectionChange }) {
                   );
                 })}
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-2">
                 {activeDay.slots.map((s) => {
                   const on = value === s.id;
                   return (
