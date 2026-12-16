@@ -5,6 +5,7 @@ import { useShop } from '../store/ShopContext';
 import { searchProducts } from '../lib/catalogue';
 import { supabase } from '../lib/supabase';
 import { CategoryTiles, ProductGrid, Skeleton } from '../components/Shelves';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 const SORTS = {
   featured: { label: 'Featured', fn: null },
@@ -61,6 +62,7 @@ function Empty({ title, text }) {
 }
 
 export function AllCategories() {
+  useDocumentTitle('All categories');
   const { catalogue, loading } = useShop();
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6">
@@ -73,11 +75,15 @@ export function AllCategories() {
 
 export function CategoryPage() {
   const { id } = useParams();
-  const { catalogue, loading } = useShop();
+  const { catalogue, loading, error } = useShop();
   const category = catalogue.categories.find((c) => c.id === id);
+  // Deleted, hidden or mistyped (not while loading, nor when the catalogue could not be loaded).
+  const missing = !category && !loading && !error;
+  useDocumentTitle(category?.name ?? (missing ? 'Category not found' : 'Category'), { noindex: missing });
   const products = useMemo(() => catalogue.products.filter((p) => p.categoryId === id), [catalogue.products, id]);
   const [list, controls] = useSorted(products);
 
+  if (missing) return <Empty title="Category not found" text="This category is no longer available." />;
   return (
     <div className="mx-auto max-w-[1280px] md:px-4 md:py-4">
       <div className="flex border-line bg-white md:rounded-2xl md:border">
@@ -112,6 +118,7 @@ export function CategoryPage() {
 export function SearchPage() {
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';
+  useDocumentTitle(q ? `Search: ${q}` : 'Search');
   const { catalogue, loading } = useShop();
   const results = useMemo(() => searchProducts(catalogue.products, q), [catalogue.products, q]);
   const [list, controls] = useSorted(results);
@@ -133,19 +140,24 @@ export function SearchPage() {
 // "See all" for an admin-curated homepage section (same RPC the app pages through).
 export function CollectionPage() {
   const { id } = useParams();
-  const { productById } = useShop();
-  const [section, setSection] = useState(null);
-  const [error, setError] = useState('');
+  const { productById, loading } = useShop();
+  const [result, setResult] = useState(null); // { id, section, error }
+  const { section, error } = result?.id === id ? result : {};
+  // The store deleted it, switched it off or it ended (no row), or the link is wrong.
+  const missing = result?.id === id && !section && !error;
+  useDocumentTitle(section?.title ?? (missing ? 'Collection not found' : 'Collection'), { noindex: missing });
   useEffect(() => {
     let alive = true;
     supabase.rpc('get_homepage_sections', { p_section_id: id, p_offset: 0, p_limit: 100 }).then(({ data, error: e }) => {
       if (!alive) return;
-      if (e) setError(e.message); else setSection(data?.[0] ?? null);
+      // 22P02: the id in the link is not a valid id.
+      setResult({ id, section: data?.[0] ?? null, error: e && e.code !== '22P02' ? e.message : '' });
     });
     return () => { alive = false; };
   }, [id]);
   const products = (section?.product_ids ?? []).map((pid) => productById.get(pid)).filter(Boolean);
   const [list, controls] = useSorted(products);
+  if (missing) return <Empty title="Collection not found" text="This collection is no longer available." />;
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-6">
       <Crumbs items={[{ label: section?.title ?? 'Collection' }]} />
@@ -157,7 +169,7 @@ export function CollectionPage() {
         </div>
         {controls}
       </div>
-      {error ? <p className="text-[#b91c1c]">{error}</p> : !section ? <Skeleton /> : list.length ? <ProductGrid products={list} /> : <Empty title="Nothing here right now" text="This collection is empty." />}
+      {error ? <p className="text-[#b91c1c]">{error}</p> : !section || loading ? <Skeleton /> : list.length ? <ProductGrid products={list} /> : <Empty title="Nothing here right now" text="This collection is empty." />}
     </div>
   );
 }

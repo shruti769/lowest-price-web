@@ -1,14 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ChevronRight, ClipboardList, Copy, Crown, FileText, Heart, LogOut, Pencil, Tag, Zap } from 'lucide-react';
+import { Camera, ChevronRight, ClipboardList, Copy, Crown, FileText, Headphones, Heart, Loader2, LogOut, Pencil, Tag, Wallet, Zap } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { voucherEligibility } from '../lib/catalogue';
 import { ProductGrid, ProductShelf, SectionHeader } from '../components/Shelves';
 import { sgd } from '../lib/format';
 import ProfileForm from '../components/ProfileForm';
+import AddressBook from '../components/AddressBook';
+import { avatarUrlOf, fetchLpWallet, uploadProfilePhoto, WALLET_TITLES } from '../lib/account';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 export function AccountPage() {
-  const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify } = useShop();
+  useDocumentTitle('My account');
+  const { user, authReady, profile, saveProfile, wallet, signOut, wishlist, notify, storeChat } = useShop();
   const [editing, setEditing] = useState(false);
   if (!authReady) return null;
   if (!user) return <Navigate to="/login?next=/account" replace />;
@@ -22,7 +26,7 @@ export function AccountPage() {
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#0c831f] via-[#1aa035] to-[#5cc45a] p-6 text-white md:p-8">
         <div className="flex flex-wrap items-center gap-5">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{name.slice(0, 1).toUpperCase()}</span>
+          <ProfilePhoto user={user} name={name} notify={notify} />
           <div className="flex-1">
             <h1 className="text-2xl font-extrabold">{name}</h1>
             <p className="text-sm text-white/80">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : profile?.phoneNumber}</p>
@@ -70,6 +74,7 @@ export function AccountPage() {
             ['/orders', ClipboardList, 'My orders', 'Track, reorder and view receipts'],
             ['/wishlist', Heart, 'Wishlist', `${wishlist.length} saved item${wishlist.length === 1 ? '' : 's'}`],
             ['/offers', Tag, 'Offers & vouchers', 'Codes and deals available now'],
+            ['/help', Headphones, 'Help & support', storeChat.message ? 'The store sent you a message' : 'FAQs and chat with our team'],
             ['/terms', FileText, 'Terms & conditions', 'Delivery areas, fees and policies'],
           ].map(([to, Icon, title, sub]) => (
             <Link key={to} to={to} className="flex items-center gap-4 p-5 transition hover:bg-[#fafafa]">
@@ -84,13 +89,114 @@ export function AccountPage() {
           </button>
         </div>
       </div>
+
+      <LpWalletCard userId={user.id} />
+      <AddressBook />
+    </div>
+  );
+}
+
+// Profile photo: saved on the account (avatar_url), so the app shows the same photo.
+function ProfilePhoto({ user, name, notify }) {
+  const [busy, setBusy] = useState(false);
+  const url = avatarUrlOf(user);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { notify?.('Choose a photo.'); return; }
+    if (file.size > 5 * 1024 * 1024) { notify?.('Choose a photo smaller than 5 MB.'); return; }
+    setBusy(true);
+    try { await uploadProfilePhoto(user.id, file); notify?.('Profile photo updated'); }
+    catch (err) { notify?.(err.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <label className="group relative h-16 w-16 cursor-pointer" aria-label="Change profile photo">
+      {url
+        ? <img src={url} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-white/40" />
+        : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">{name.slice(0, 1).toUpperCase()}</span>}
+      <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-white text-brand shadow">
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+      </span>
+      <input type="file" accept="image/*" disabled={busy} onChange={pick} className="hidden" />
+    </label>
+  );
+}
+
+// LP Wallet: store credit (refunds, credits from the store). Read-only, same as the app.
+function LpWalletCard({ userId }) {
+  const [state, setState] = useState({ wallet: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const [showAll, setShowAll] = useState(false);
+  // Like the app (src/lib/wallet.ts: reload on focus / foreground): refreshed when the tab is shown again and
+  // every minute while it is visible (the wallet has no live updates). A failed refresh keeps the balance shown.
+  useEffect(() => {
+    let alive = true;
+    let first = true;
+    const load = () => {
+      const initial = first;
+      first = false;
+      fetchLpWallet()
+        .then((wallet) => alive && setState({ wallet, error: '' }))
+        .catch((e) => alive && setState((cur) => (initial || !cur.wallet ? { wallet: null, error: e.message } : cur)));
+    };
+    load();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+    let lastFocus = 0;
+    const onShow = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastFocus < 2000) return; // focus + visibilitychange fire together
+      lastFocus = Date.now();
+      load();
+    };
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow); };
+  }, [userId, attempt]);
+  const { wallet, error } = state;
+  const rows = wallet?.transactions ?? [];
+  return (
+    <div className="card mt-6 p-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted"><Wallet size={18} className="text-brand" /> LP Wallet</p>
+          <p className="mt-3 text-4xl font-extrabold">{wallet ? sgd(wallet.balance) : '–'}</p>
+          <p className="text-sm text-muted">Wallet balance</p>
+        </div>
+        <span className="rounded-xl bg-[#f2f4f7] px-4 py-2 text-sm font-bold text-muted">Top up coming soon</span>
+      </div>
+      {error && <button onClick={() => setAttempt((n) => n + 1)} className="mt-4 text-sm text-[#b91c1c]">{error} · Retry</button>}
+      {wallet && !rows.length && <p className="mt-5 text-sm text-muted">Refunds and credits from LP Mart will appear here.</p>}
+      {rows.length > 0 && (
+        <div className="mt-5 divide-y divide-line border-t border-line">
+          {(showAll ? rows : rows.slice(0, 3)).map((t) => (
+            <div key={t.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+              <span>
+                <span className="block font-bold">{WALLET_TITLES[t.kind] ?? 'Wallet'}</span>
+                <span className="text-xs text-muted">{t.note || new Date(t.created_at).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })}{t.status !== 'COMPLETED' ? ` · ${t.status.toLowerCase()}` : ''}</span>
+              </span>
+              <span className={`font-extrabold ${t.amount < 0 ? 'text-[#b91c1c]' : 'text-price'}`}>{t.amount < 0 ? '−' : '+'}{sgd(Math.abs(t.amount))}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {rows.length > 3 && <button onClick={() => setShowAll((v) => !v)} className="mt-3 text-sm font-bold text-brand">{showAll ? 'Show less' : 'Transaction history'}</button>}
     </div>
   );
 }
 
 export function WishlistPage() {
+  useDocumentTitle('Wishlist');
   const { wishlist, productById, addToCart, notify } = useShop();
   const items = wishlist.map((id) => productById.get(id)).filter(Boolean);
+  // Says how many were really added; sold-out, unavailable or delivery-only (in pickup mode) items stay in the wishlist.
+  const addAll = () => {
+    const added = items.filter((p) => addToCart(p, 1, { silent: true })).length;
+    const skipped = items.length - added;
+    notify(!added ? 'None of these items can be added right now'
+      : skipped ? `${added} of ${items.length} items added to your cart · ${skipped} unavailable`
+        : `${added} item${added === 1 ? '' : 's'} added to your cart`);
+  };
   const share = async () => {
     const text = items.length ? `My Lowest SG Mart wishlist:\n${items.map((i) => `• ${i.name} - ${sgd(i.price)}`).join('\n')}` : 'My Lowest SG Mart wishlist is empty.';
     try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); notify('Wishlist copied'); } } catch { /* cancelled */ }
@@ -102,7 +208,7 @@ export function WishlistPage() {
         {items.length > 0 && (
           <div className="flex gap-2">
             <button onClick={share} className="btn-ghost py-2.5">Share</button>
-            <button onClick={() => { items.forEach((p) => (p.stockQuantity ?? 1) > 0 && addToCart(p)); notify('Wishlist moved to cart'); }} className="btn-primary py-2.5">Add all to cart</button>
+            <button onClick={addAll} className="btn-primary py-2.5">Add all to cart</button>
           </div>
         )}
       </div>
@@ -119,6 +225,7 @@ export function WishlistPage() {
 }
 
 export function OffersPage() {
+  useDocumentTitle('Offers & vouchers');
   const { vouchers, catalogue, totals, voucherCode, setVoucherCode, notify } = useShop();
   const flash = useMemo(() => catalogue.products.filter((p) => p.badge === 'FLASH'), [catalogue.products]);
   const sale = useMemo(() => catalogue.products.filter((p) => p.badge === 'SALE').sort((a, b) => (b.oldPrice - b.price) / b.oldPrice - (a.oldPrice - a.price) / a.oldPrice), [catalogue.products]);
@@ -173,6 +280,7 @@ export function OffersPage() {
 }
 
 export function NotFound() {
+  useDocumentTitle('Page not found', { noindex: true });
   return (
     <div className="mx-auto max-w-xl px-4 py-24 text-center">
       <p className="text-7xl font-extrabold text-brand">404</p>

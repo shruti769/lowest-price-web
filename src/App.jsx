@@ -1,3 +1,5 @@
+import TestPaymentMonitor from './components/TestPaymentMonitor';
+import { lazy } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ShopProvider } from './store/ShopContext';
 import Layout from './components/Layout';
@@ -5,12 +7,26 @@ import Home from './pages/Home';
 import { AllCategories, CategoryPage, CollectionPage, SearchPage } from './pages/Browse';
 import Product from './pages/Product';
 import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
 import Login from './pages/Login';
-import { OrderDetail, OrdersPage } from './pages/Orders';
-import { AccountPage, NotFound, OffersPage, WishlistPage } from './pages/Account';
-import TermsPage from './pages/Terms';
-import PrivacyPage from './pages/Privacy';
+
+// Pages a shopper doesn't need on first visit load on demand (keeps the first download small).
+// Shopping pages (home, browse, product, cart) stay in the main bundle so they open instantly.
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const loadOrders = () => import('./pages/Orders');
+const loadAccount = () => import('./pages/Account');
+const Checkout = lazy(() => import('./pages/Checkout'));
+const OrdersPage = named(loadOrders, 'OrdersPage');
+const OrderDetail = named(loadOrders, 'OrderDetail');
+const PickupOrderDetail = named(loadOrders, 'PickupOrderDetail');
+const WholesaleOrderDetail = named(loadOrders, 'WholesaleOrderDetail');
+const AccountPage = named(loadAccount, 'AccountPage');
+const NotFound = named(loadAccount, 'NotFound');
+const OffersPage = named(loadAccount, 'OffersPage');
+const WishlistPage = named(loadAccount, 'WishlistPage');
+const TermsPage = lazy(() => import('./pages/Terms'));
+const PrivacyPage = lazy(() => import('./pages/Privacy'));
+const HelpPage = lazy(() => import('./pages/Help'));
+const WholesalePage = lazy(() => import('./pages/Wholesale'));
 
 // Login opens as a popup over the page the shopper was on (passed as `state.background`).
 // Opened directly (e.g. /login?next=/checkout), it shows over the home page.
@@ -32,11 +48,15 @@ function AppRoutes() {
           <Route path="login" element={<Home />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="orders/:id" element={<OrderDetail />} />
+          <Route path="orders/wholesale/:id" element={<WholesaleOrderDetail />} />
+          <Route path="orders/pickup/:id" element={<PickupOrderDetail />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="wishlist" element={<WishlistPage />} />
           <Route path="offers" element={<OffersPage />} />
           <Route path="terms" element={<TermsPage />} />
           <Route path="privacy" element={<PrivacyPage />} />
+          <Route path="help" element={<HelpPage />} />
+          <Route path="wholesale" element={<WholesalePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
@@ -52,6 +72,7 @@ export default function App() {
   return (
     <ShopProvider>
       <BrowserRouter>
+        <TestPaymentMonitor />
         <AppRoutes />
       </BrowserRouter>
     </ShopProvider>

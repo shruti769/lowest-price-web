@@ -1,13 +1,16 @@
 import { Link } from 'react-router-dom';
+import { useShop } from '../store/ShopContext';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 // Privacy Policy supplied by Lowest Price SG Mart (client document "PRIVACY POLICY.pdf"), text kept as given.
 
-const ADDRESS = '118 BEDOK RESERVOIR ROAD, #01 470118 Singapore';
+const ADDRESS = '118 BEDOK RESERVOIR ROAD, #01-74, Singapore 470118';
 
 const SECTIONS = [
   ['intro', 'About this policy'],
   ['who', 'Who are we'],
   ['orders', 'Order processing'],
+  ['access', 'Who can access your data'],
 ];
 
 function Section({ id, title, children }) {
@@ -20,6 +23,9 @@ function Section({ id, title, children }) {
 }
 
 export default function PrivacyPage() {
+  useDocumentTitle('Privacy Policy');
+  const { settings } = useShop();
+  const adminText = settings.privacyText.trim();
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 md:py-12">
       <div className="rounded-2xl bg-gradient-to-br from-[#0c831f] to-[#3fae4f] px-6 py-8 text-white md:px-10 md:py-10">
@@ -28,6 +34,10 @@ export default function PrivacyPage() {
         <p className="mt-2 max-w-xl text-white/90">What personal data we process, why we process it, and who receives it.</p>
       </div>
 
+      {adminText ? (
+        // Text written by the store in the admin app wins; line breaks are kept as typed.
+        <article className="mt-8 whitespace-pre-line break-words leading-relaxed text-[#444]">{adminText}</article>
+      ) : (
       <div className="mt-8 grid gap-10 md:grid-cols-[220px_1fr]">
         <nav aria-label="On this page" className="hidden md:block">
           <ul className="sticky top-28 space-y-1 text-sm">
@@ -78,11 +88,19 @@ export default function PrivacyPage() {
             <p>We will process the data we process for this purpose for the same duration as your other account data.</p>
           </Section>
 
+          <Section id="access" title="Who can access your data?">
+            <p>
+              Your account data is personal and private to you. No third party is allowed to access your account or your orders on our app without
+              your permission.
+            </p>
+          </Section>
+
           <p className="border-t border-line pt-6 text-sm text-muted">
             See also our <Link to="/terms" className="font-semibold text-brand">Terms &amp; Conditions</Link>. <Link to="/" className="font-semibold text-brand">Back to shopping</Link>
           </p>
         </article>
       </div>
+      )}
     </div>
   );
 }

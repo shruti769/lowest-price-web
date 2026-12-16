@@ -1,36 +1,17 @@
 import { Link } from 'react-router-dom';
-import { Bike, MapPin, Store } from 'lucide-react';
+import { Bike, Store } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { sgd } from '../lib/format';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 // Terms of Use supplied by Lowest Price SG Mart (client document "Terms & Condition.pdf").
 // Fees are read from live storefront settings so this page always matches checkout.
-
-const DELIVERY_AREAS = [
-  {
-    title: 'Bedok Reservoir Road',
-    detail: 'All Bedok Reservoir Road, Blk 101 ~ 659 Bedok Reservoir Road',
-    places: ['Telok Kurau Primary School', 'Jalan Damai', 'Jalan Tenaga', 'Jalan Singa', 'Jalan Punai', 'Jalan Rimau', 'Foo Kim Lin Road', 'Urban Treasures Condo', 'EUHabitat Condo'],
-  },
-  {
-    title: 'Ubi Avenue 1',
-    detail: 'Blk 301 Ubi Ave 1 ~ Blk 352 Ubi Ave 1',
-    places: ['Maha Bodhi Primary School', 'Manjusri Secondary School'],
-  },
-  {
-    title: 'Kembangan',
-    detail: 'Kembangan areas',
-    places: ['Lengkong Tiga', 'Jalan Daud', 'Lengkong Tujoh', 'Lengkong Lima', 'Lengkong Satu', 'Lengkong Empat', 'Jalan Senang', 'Lor Melayu', 'Lor Marazuki', 'Lor Marican', 'Jalan Ismail', 'Jalan Awang', 'Lorong Mydin'],
-  },
-  { title: 'Kaki Bukit', detail: 'All Kaki Bukit Road, all Kaki Bukit Avenue', places: [] },
-  { title: 'Frankel Avenue', detail: 'Frankel Avenue', places: [] },
-];
 
 const SECTIONS = [
   ['terms', 'Terms of Use'],
   ['eligibility', 'Who can use the Platform'],
   ['about', 'About Lowest Price SG Mart'],
-  ['delivery', 'Delivery areas'],
+  ['delivery', 'Delivery availability'],
   ['requirements', 'Delivery requirements'],
   ['account', 'Creating an account'],
   ['pickup', 'In-store pick up'],
@@ -46,7 +27,9 @@ function Section({ id, title, children }) {
 }
 
 export default function TermsPage() {
+  useDocumentTitle('Terms & Conditions');
   const { settings } = useShop();
+  const adminText = settings.termsText.trim();
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 md:py-12">
@@ -56,6 +39,10 @@ export default function TermsPage() {
         <p className="mt-2 max-w-xl text-white/90">Please read these Terms carefully before creating an account or using our Platform.</p>
       </div>
 
+      {adminText ? (
+        // Text written by the store in the admin app wins; line breaks are kept as typed.
+        <article className="mt-8 whitespace-pre-line break-words leading-relaxed text-[#444]">{adminText}</article>
+      ) : (
       <div className="mt-8 grid gap-10 md:grid-cols-[220px_1fr]">
         <nav aria-label="On this page" className="hidden md:block">
           <ul className="sticky top-28 space-y-1 text-sm">
@@ -113,27 +100,12 @@ export default function TermsPage() {
             </div>
           </Section>
 
-          <Section id="delivery" title="Delivery areas">
+          <Section id="delivery" title="Delivery availability">
             <p>
-              Delivery areas on our GrabMart platform cover a radius of 1 km ~ 8 km. For our own website and apps, delivery only covers the areas near our
-              store, as listed below:
+              Whether we can deliver to you, and the delivery slots and fees available at that time, are shown at checkout before you place your order.
+              If no delivery slot is available, you can still choose store pickup when it is offered.
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {DELIVERY_AREAS.map((area, i) => (
-                <div key={area.title} className="rounded-xl border border-line bg-white p-4">
-                  <p className="flex items-center gap-2 font-extrabold text-ink">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs text-white">{i + 1}</span>
-                    {area.title}
-                  </p>
-                  <p className="mt-2 flex gap-1.5 text-sm"><MapPin size={15} className="mt-0.5 shrink-0 text-brand" />{area.detail}</p>
-                  {area.places.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {area.places.map((p) => <span key={p} className="rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs font-semibold text-[#555]">{p}</span>)}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <p>An order cannot be cancelled once a rider is assigned to it. Please contact us through the customer support chat if you need help with it.</p>
           </Section>
 
           <Section id="requirements" title="Delivery requirements">
@@ -185,6 +157,7 @@ export default function TermsPage() {
           </p>
         </article>
       </div>
+      )}
     </div>
   );
 }

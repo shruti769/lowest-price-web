@@ -1,39 +1,42 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Star, Timer } from 'lucide-react';
+import { Heart, Star } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
-import { supabase } from '../lib/supabase';
+import { peekRating, requestRating, subscribeRating } from '../lib/reviewSummaries';
 import { discountPercent, sgd } from '../lib/format';
 
-const ratingCache = new Map();
-
+// Ratings are loaded in batches for all cards on screen (see lib/reviewSummaries.js).
 function useRating(id) {
-  const [rating, setRating] = useState(() => ratingCache.get(id) ?? null);
+  const [, rerender] = useState(0);
   useEffect(() => {
-    if (!id || ratingCache.has(id)) return;
-    let alive = true;
-    supabase.rpc('product_review_summary', { p_product_id: id }).then(({ data, error }) => {
-      if (error) return;
-      const value = { average: Number(data?.[0]?.average_rating ?? 0), count: Number(data?.[0]?.review_count ?? 0) };
-      ratingCache.set(id, value);
-      if (alive) setRating(value);
-    });
-    return () => { alive = false; };
+    if (!id) return;
+    const update = () => rerender((n) => n + 1);
+    const unsubscribe = subscribeRating(id, update);
+    // A batch may have finished between render and subscribing.
+    if (peekRating(id)) Promise.resolve().then(update);
+    requestRating(id);
+    return unsubscribe;
   }, [id]);
-  return rating;
+  return peekRating(id);
 }
 
 // Quick-commerce style ADD button that turns into a green stepper.
 export function QuantityControl({ product, size = 'md' }) {
-  const { quantityOf, addToCart, updateQuantity } = useShop();
+  const { quantityOf, addToCart, updateQuantity, mode } = useShop();
   const qty = quantityOf(product.id);
   const soldOut = product.stockQuantity !== undefined && product.stockQuantity < 1;
-  const atLimit = product.stockQuantity !== undefined && qty >= product.stockQuantity;
+  // Products the store does not offer for pickup (products.pickup = false) can't be added in pickup mode,
+  // and products not offered for delivery (products.delivery = false) can't be added in delivery mode.
+  const deliveryOnly = mode === 'STORE_PICKUP' && product.pickup === false;
+  const pickupOnly = mode !== 'STORE_PICKUP' && product.delivery === false;
+  const atLimit = deliveryOnly || pickupOnly || (product.stockQuantity !== undefined && qty >= product.stockQuantity);
   const big = size === 'lg';
   const box = big ? 'h-11 w-36 shrink-0 text-base' : 'h-9 w-[72px] shrink-0 text-sm';
   const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
 
   if (soldOut) return <span onClick={stop} className={`flex ${box} items-center justify-center rounded-lg border border-line bg-[#f5f5f5] text-[11px] font-bold text-muted`}>Out of stock</span>;
+  if (deliveryOnly && !qty) return <span onClick={stop} title="Not available for store pickup" className={`flex ${box} items-center justify-center rounded-lg border border-line bg-[#f5f5f5] text-center text-[11px] font-bold leading-tight text-muted`}>Delivery only</span>;
+  if (pickupOnly && !qty) return <span onClick={stop} title="Not available for delivery" className={`flex ${box} items-center justify-center rounded-lg border border-line bg-[#f5f5f5] text-center text-[11px] font-bold leading-tight text-muted`}>Pickup only</span>;
   if (!qty)
     return (
       <button aria-label={`Add ${product.name} to cart`} onClick={(e) => { stop(e); addToCart(product); }} className={`add-btn ${box}`}>
@@ -50,7 +53,7 @@ export function QuantityControl({ product, size = 'md' }) {
 }
 
 export default function ProductCard({ product, className = '' }) {
-  const { isWishlisted, toggleWishlist, mode } = useShop();
+  const { isWishlisted, toggleWishlist } = useShop();
   const rating = useRating(product.id);
   const pct = discountPercent(product);
   const saved = isWishlisted(product.id);
@@ -81,10 +84,7 @@ export default function ProductCard({ product, className = '' }) {
           className="h-full w-full rounded-lg object-contain transition duration-300 group-hover:scale-[1.04]"
         />
       </div>
-      <span className="mt-2 inline-flex w-fit items-center gap-1 rounded bg-[#f8f8f8] px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-[#333]">
-        <Timer size={10} /> {mode === 'STORE_PICKUP' ? 'Pickup' : 'Today'}
-      </span>
-      <h3 className="mt-1.5 line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-[#1f1f1f]">{product.name}</h3>
+      <h3 className="mt-2 line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-[#1f1f1f]">{product.name}</h3>
       <p className="mt-1 h-4 truncate text-xs text-muted">{product.size ?? ''}</p>
       {rating?.count > 0 ? (
         <p className="mt-0.5 flex items-center gap-0.5 text-[10px] text-muted"><Star size={10} className="fill-[#e6a000] text-[#e6a000]" /> {rating.average.toFixed(1)} ({rating.count})</p>

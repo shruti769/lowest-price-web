@@ -1,15 +1,37 @@
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { Bike, ChevronRight, FileText, ShoppingBag, Store, Timer, X } from 'lucide-react';
+import { AlertTriangle, Bike, ChevronRight, FileText, ShoppingBag, Store, Timer, X } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { voucherDiscount, voucherEligibility } from '../lib/catalogue';
 import { VoucherBox } from '../pages/Cart';
 import { QuantityControl } from './ProductCard';
 import Summary from './Summary';
 import { sgd } from '../lib/format';
+import { cartRecommendations, seededRandom, shuffledProducts } from '../lib/cartRecommendations';
+
+// Items in the cart that the chosen delivery/pickup can't take: listed with a one-tap remove (the store
+// refuses such orders). Also shown at checkout.
+export function ModeConflictNotice({ className = '' }) {
+  const { modeConflicts, removeModeConflicts, mode } = useShop();
+  if (!modeConflicts.length) return null;
+  const pickup = mode === 'STORE_PICKUP';
+  return (
+    <div role="alert" className={`rounded-xl border border-[#fde68a] bg-[#fffbeb] p-4 text-sm ${className}`}>
+      <p className="flex items-center gap-2 font-extrabold text-[#8a5a00]"><AlertTriangle size={16} /> {modeConflicts.length === 1 ? 'This item is' : 'These items are'} not available for {pickup ? 'store pickup' : 'delivery'}</p>
+      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-ink">{modeConflicts.map((l) => <li key={l.id}>{l.name}</li>)}</ul>
+      <p className="mt-2 text-xs text-muted">{pickup ? 'Switch to delivery to keep them, or remove them to continue.' : 'Switch to store pickup to keep them, or remove them to continue.'}</p>
+      <button type="button" onClick={removeModeConflicts} className="mt-3 rounded-lg border border-[#b45309] bg-white px-3 py-1.5 text-xs font-bold text-[#b45309]">Remove {modeConflicts.length === 1 ? 'it' : 'them'}</button>
+    </div>
+  );
+}
 
 // Quick-commerce style cart: grey canvas, white cards, sticky green proceed bar.
 export default function CartPanel({ onClose }) {
-  const { cart, totals, mode, setMode, settings, vouchers, voucherCode, user, pickupSelection } = useShop();
+  const { cart, totals, cartQuote, basketTotal, mode, setMode, settings, vouchers, voucherCode, user, pickupSelection, catalogue, storeAccepting, modeConflicts } = useShop();
+  // One shuffle order per visit: catalogue refreshes (every 30s, live updates) don't reorder the row.
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
+  const shuffled = useMemo(() => shuffledProducts(catalogue.products, seededRandom(seed)), [catalogue.products, seed]);
+  const recommendations = cartRecommendations(shuffled, cart);
   const navigate = useNavigate();
   const pickup = mode === 'STORE_PICKUP';
   const voucher = vouchers.find((v) => v.code === voucherCode);
@@ -17,7 +39,7 @@ export default function CartPanel({ onClose }) {
   const saved = cart.reduce((n, l) => n + (l.oldPrice ? (l.oldPrice - l.price) * l.quantity : 0), 0);
   const location = useLocation();
   const go = (to, state) => { onClose?.(); navigate(to, { state }); };
-  const toMin = settings.minimumOrder - totals.subtotal;
+  const toMin = settings.minimumOrder - basketTotal;
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -41,11 +63,12 @@ export default function CartPanel({ onClose }) {
                 <span>Your total savings</span><span>{sgd(saved)}</span>
               </div>
             )}
+            <ModeConflictNotice />
             <div className="rounded-xl bg-white p-4">
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f2f2f2]">{pickup ? <Store size={22} /> : <Timer size={22} />}</span>
                 <div className="flex-1">
-                  <p className="font-extrabold">{pickup ? (pickupSelection ? `Pickup at ${pickupSelection.hubName}` : 'Store pickup') : 'Delivery today or tomorrow'}</p>
+                  <p className="font-extrabold">{pickup ? (pickupSelection ? `Pickup at ${pickupSelection.hubName}` : 'Store pickup') : 'Home delivery'}</p>
                   <p className="text-xs text-muted">Shipment of {totals.itemCount} item{totals.itemCount === 1 ? '' : 's'}</p>
                 </div>
                 <button onClick={() => setMode(pickup ? 'ONLINE_DELIVERY' : 'STORE_PICKUP')} className="text-xs font-bold text-brand">{pickup ? 'Get delivery' : 'Pick up instead'}</button>
@@ -65,10 +88,26 @@ export default function CartPanel({ onClose }) {
               </div>
             </div>
 
+            {recommendations.length > 0 && (
+              <div className="rounded-xl bg-white p-4">
+                <p className="font-extrabold">Recommended add-ons</p>
+                <div className="-mx-1 mt-3 flex gap-3 overflow-x-auto px-1 pb-1">
+                  {recommendations.map((p) => (
+                    <div key={p.id} className="flex w-32 shrink-0 flex-col rounded-xl border border-line p-2">
+                      <Link to={`/product/${p.id}`} onClick={onClose}><img src={p.image} alt="" className="h-20 w-full rounded object-contain" /></Link>
+                      <p className="mt-1.5 line-clamp-2 min-h-[2.4em] text-xs leading-tight">{p.name}</p>
+                      <p className="mt-1 text-[13px] font-extrabold">{sgd(p.price)} {p.oldPrice && <span className="text-[11px] font-normal text-[#999] line-through">{sgd(p.oldPrice)}</span>}</p>
+                      <div className="mt-2"><QuantityControl product={p} /></div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {!pickup && toMin > 0 && settings.smallOrderFeeEnabled && (
               <div className="rounded-xl bg-white p-4 text-sm">
                 <p>Add <b>{sgd(toMin)}</b> more to skip the {sgd(settings.smallOrderFee)} small order fee</p>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eee]"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (totals.subtotal / settings.minimumOrder) * 100)}%` }} /></div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#eee]"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (basketTotal / settings.minimumOrder) * 100)}%` }} /></div>
               </div>
             )}
 
@@ -76,19 +115,19 @@ export default function CartPanel({ onClose }) {
 
             <div className="rounded-xl bg-white p-4">
               <p className="mb-3 flex items-center gap-2 font-extrabold"><FileText size={16} /> Bill details</p>
-              <Summary totals={totals} pickup={pickup} voucher={eligibleVoucher} />
+              <Summary totals={totals} pickup={pickup} voucher={eligibleVoucher} quote={cartQuote} totalLabel="Estimated total" />
             </div>
             <div className="rounded-xl bg-white p-4">
               <p className="font-extrabold">Cancellation Policy</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted">Orders can be cancelled while they are awaiting payment confirmation. Reserved points and vouchers are released on cancellation.</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">Orders can be cancelled while they are awaiting payment confirmation. An order can’t be cancelled once a rider is assigned. Reserved points and vouchers are released on cancellation.</p>
             </div>
           </div>
           <div className="bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-            <button onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark">
-              <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(totals.total - voucherDiscount(eligibleVoucher, totals.subtotal))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Total</span></span>
-              <span className="flex items-center gap-1 font-extrabold">{user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
+            <button disabled={!storeAccepting || modeConflicts.length > 0} onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50">
+              <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(cartQuote?.total ?? totals.total - voucherDiscount(eligibleVoucher, totals.subtotal))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Estimated total</span></span>
+              <span className="flex items-center gap-1 font-extrabold">{!settings.storeIsOpen ? 'Store closed' : !storeAccepting ? 'Orders paused' : modeConflicts.length ? 'Remove unavailable items' : user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
             </button>
-            <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-muted"><Bike size={12} /> Final total confirmed by the store at checkout</p>
+            <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-muted"><Bike size={12} /> Estimated total · final total at checkout</p>
           </div>
         </>
       )}

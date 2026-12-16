@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BadgePercent, Loader2, MessageSquareText, Tag, Truck, X } from 'lucide-react';
 import { isProfileComplete, PHONE_COUNTRIES, sendPhoneOtp, toAuthPhone, verifyPhoneOtp } from '../lib/account';
 import { useShop } from '../store/ShopContext';
@@ -138,7 +138,7 @@ export default function Login() {
               <button disabled={busy || !phoneReady} className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-extrabold transition ${phoneReady ? 'bg-[#1a73e8] text-white hover:bg-[#0b5ed7]' : 'cursor-not-allowed bg-[#eef0f2] text-[#9aa0a6]'}`}>
                 {busy ? <><Loader2 size={18} className="animate-spin" /> Sending OTP…</> : 'Continue'}
               </button>
-              <p className="mt-5 text-center text-xs leading-relaxed text-muted">By continuing, you agree to our <a href="/terms" className="font-bold text-[#1a73e8] hover:underline">Terms &amp; Conditions</a> and <a href="/privacy" className="font-bold text-[#1a73e8] hover:underline">Privacy Policy</a></p>
+              <p className="mt-5 text-center text-xs leading-relaxed text-muted">By continuing, you agree to our <Link to="/terms" className="font-bold text-[#1a73e8] hover:underline">Terms &amp; Conditions</Link> and <Link to="/privacy" className="font-bold text-[#1a73e8] hover:underline">Privacy Policy</Link></p>
             </form>
           ) : (
             <form onSubmit={verify} className="my-auto animate-rise">
@@ -177,7 +177,7 @@ export default function Login() {
           )}
           {!needsName && (
             <div className="mt-8 grid grid-cols-3 gap-2 rounded-2xl bg-[#f6f8f6] p-3">
-              {[[Truck, 'Delivery today or tomorrow'], [Tag, 'Vouchers & loyalty points'], [BadgePercent, 'Lowest prices, every day']].map(([Icon, t]) => (
+              {[[Truck, 'Home delivery or store pickup'], [Tag, 'Vouchers & loyalty points'], [BadgePercent, 'Lowest prices, every day']].map(([Icon, t]) => (
                 <div key={t} className="flex flex-col items-center gap-1.5 px-1 text-center">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-brand shadow-sm"><Icon size={17} /></span>
                   <span className="text-[11px] font-semibold leading-tight text-[#555]">{t}</span>

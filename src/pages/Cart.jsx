@@ -4,6 +4,7 @@ import { useShop } from '../store/ShopContext';
 import CartPanel from '../components/CartPanel';
 import { voucherEligibility } from '../lib/catalogue';
 import { sgd } from '../lib/format';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 export function VoucherBox() {
   const { vouchers, voucherCode, setVoucherCode, totals, notify } = useShop();
@@ -60,6 +61,7 @@ export function VoucherBox() {
 }
 
 export default function Cart() {
+  useDocumentTitle('My cart');
   return (
     <div className="mx-auto h-[calc(100vh-80px)] max-w-xl md:my-6 md:h-[80vh] md:overflow-hidden md:rounded-2xl md:border md:border-line">
       <CartPanel />

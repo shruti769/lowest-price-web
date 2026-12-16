@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Static routes only. The domain is also set in src/lib/site.js and public/robots.txt. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.lowestpricesgsmart.com/</loc></url>
+  <url><loc>https://www.lowestpricesgsmart.com/categories</loc></url>
+  <url><loc>https://www.lowestpricesgsmart.com/offers</loc></url>
+  <url><loc>https://www.lowestpricesgsmart.com/wholesale</loc></url>
+  <url><loc>https://www.lowestpricesgsmart.com/help</loc></url>
+  <url><loc>https://www.lowestpricesgsmart.com/terms</loc></url>
+  <url><loc>https://www.lowestpricesgsmart.com/privacy</loc></url>
+</urlset>
