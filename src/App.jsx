@@ -24,6 +24,7 @@ const NotFound = named(loadAccount, 'NotFound');
 const OffersPage = named(loadAccount, 'OffersPage');
 const WishlistPage = named(loadAccount, 'WishlistPage');
 const TermsPage = lazy(() => import('./pages/Terms'));
+const DeleteAccount = lazy(() => import('./pages/DeleteAccount'));
 const PrivacyPage = lazy(() => import('./pages/Privacy'));
 const HelpPage = lazy(() => import('./pages/Help'));
 const WholesalePage = lazy(() => import('./pages/Wholesale'));
@@ -54,6 +55,7 @@ function AppRoutes() {
           <Route path="wishlist" element={<WishlistPage />} />
           <Route path="offers" element={<OffersPage />} />
           <Route path="terms" element={<TermsPage />} />
+          <Route path="delete-account" element={<DeleteAccount />} />
           <Route path="privacy" element={<PrivacyPage />} />
           <Route path="help" element={<HelpPage />} />
           <Route path="wholesale" element={<WholesalePage />} />
