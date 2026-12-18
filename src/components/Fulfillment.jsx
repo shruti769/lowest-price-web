@@ -1,6 +1,7 @@
 // Ports of the customer app's LivePickup + DeliverySlotPicker, using the same tables/RPCs.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Clock, MapPin, Navigation, Phone, ShoppingBag, Store, Timer, Wifi, Zap } from 'lucide-react';
+import { pickupTimes } from '../lib/pickupTimes';
 import { pollWhileVisible } from '../lib/pollWhileVisible';
 import { supabase } from '../lib/supabase';
 import { useShop } from '../store/ShopContext';
@@ -8,17 +9,112 @@ import { ProductShelf } from './Shelves';
 
 const SG = 'Asia/Singapore';
 
-function sgNowParts(now) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: SG, weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
-  const get = (t) => parts.find((p) => p.type === t)?.value ?? '';
-  const d = new Intl.DateTimeFormat('en-CA', { timeZone: SG, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-  return { weekday: get('weekday'), time: `${get('hour')}:${get('minute')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')), date: d };
+const clock = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+// "Daily 6:00 AM – 11:59 PM" when every day has the same hours; otherwise nothing.
+function dailyHours(hub) {
+  const days = hub.opening_hours ?? [];
+  if (days.length !== 7 || days.some((d) => d.closed)) return '';
+  if (days.every((d) => d.allDay)) return 'Open 24 hours';
+  const [first] = days;
+  return days.every((d) => !d.allDay && d.open === first.open && d.close === first.close) ? `Daily ${clock(first.open)} – ${clock(first.close)}` : '';
 }
 
-function hubOpen(hub, now) {
-  const { weekday, time } = sgNowParts(now);
-  const day = hub.opening_hours?.find((d) => d.day === weekday);
-  return !hub.temporarily_closed && !!day && !day.closed && (day.allDay || (day.open <= time && time < day.close));
+const chip = (on) => `inline-flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${on ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`;
+
+// Date tabs + time chips for one hub (the app's PickupTimes). Times come from lib/pickupTimes, with live
+// slot bookings (pickup_slot_usage) and store pause status (get_store_status), refreshed every 15s.
+// A chosen time that is no longer offered (passed, now full, store paused/closed) is cleared.
+export function PickupTimes({ hub, selection, onSelection }) {
+  const [day, setDay] = useState('');
+  const [snapshot, setSnapshot] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      const [usage, status] = await Promise.all([
+        supabase.rpc('pickup_slot_usage', { p_hub_id: hub.id }),
+        supabase.rpc('get_store_status'),
+      ]);
+      if (!alive) return;
+      if (usage.error || status.error || !status.data) { setFailed(true); return; }
+      setFailed(false);
+      setSnapshot({
+        now: Date.now(),
+        status: status.data,
+        usage: Object.fromEntries((usage.data ?? []).map((x) => [new Date(x.pickup_at).toISOString(), Number(x.booked)])),
+      });
+    };
+    refresh();
+    const stop = pollWhileVisible(refresh, 15000);
+    return () => { alive = false; stop(); };
+  }, [hub.id]);
+
+  const times = useMemo(() => (snapshot ? pickupTimes(hub, snapshot.now, snapshot.status, snapshot.usage) : null), [hub, snapshot]);
+  const chosen = selection?.hubId === hub.id ? selection : null;
+  const selectedDay = times?.dates.find((d) => (chosen?.asap ? d.asap : d.slots.some((x) => x.iso === chosen?.pickupAt && !x.full)));
+  useEffect(() => {
+    if (times && chosen && (chosen.asap || chosen.pickupAt) && !selectedDay) onSelection({ ...chosen, asap: false, pickupAt: null });
+  }, [times, chosen, selectedDay, onSelection]);
+
+  if (failed && !times) return <p className="mt-5 text-sm text-[#b42318]">Could not check availability. Retrying…</p>;
+  if (!times) return <p className="mt-5 text-sm text-muted">Loading pickup times…</p>;
+  const current = times.dates.find((d) => d.date === day) ?? selectedDay ?? times.dates.find((d) => d.asap || d.slots.some((x) => !x.full)) ?? times.dates[0];
+  const pick = (pickupAt) => onSelection({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt, asap: !pickupAt });
+  const hours = dailyHours(hub);
+
+  return (
+    <div className="mt-5">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${times.open ? 'bg-[#dcfce7] text-[#15803d]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}>
+          <span className={`h-2 w-2 rounded-full ${times.open ? 'animate-pulse bg-[#16a34a]' : 'bg-[#dc2626]'}`} />{times.open ? 'Open now' : times.offline ? 'Store offline' : 'Closed now'}
+        </span>
+        <span>{hours ? `${hours} · ` : ''}{hub.ready_minutes} min preparation · Singapore time</span>
+      </div>
+      {!times.open && <p className="mt-2 text-sm text-muted">Choose a later pickup time.</p>}
+      {failed && <p className="mt-2 text-xs text-[#b42318]">Could not refresh availability. Retrying…</p>}
+      {!current ? (
+        <p className="mt-3 rounded-xl bg-[#f7f7f7] p-3 text-sm text-muted">No pickup times available in the next 7 days.</p>
+      ) : (
+        <>
+          <div role="tablist" aria-label="Pickup day" className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
+            {times.dates.map((d) => {
+              const on = d === current;
+              return (
+                <button key={d.date} type="button" role="tab" aria-selected={on} onClick={() => {
+                  setDay(d.date);
+                  if (d !== selectedDay && chosen) onSelection({ hubId: hub.id, hubName: hub.name, address: hub.address, asap: false, pickupAt: null });
+                }} className={`shrink-0 rounded-xl px-4 py-2 text-sm font-bold transition ${on ? 'bg-ink text-white' : 'bg-[#f2f4f7] text-[#333] hover:bg-[#e8ebf0]'}`}>{d.label}</button>
+              );
+            })}
+          </div>
+          <div key={current.date} className="mt-3 flex max-h-64 flex-wrap gap-2 overflow-y-auto">
+            {current.asap && (
+              <button type="button" aria-pressed={!!chosen?.asap} onClick={() => pick(null)} className={chip(!!chosen?.asap)}>
+                {chosen?.asap ? <Check size={15} strokeWidth={3} /> : <Zap size={15} className="text-[#f59e0b]" />} ASAP · {hub.ready_minutes} min
+              </button>
+            )}
+            {current.slots.map((x) => {
+              const on = x.iso === chosen?.pickupAt;
+              return (
+                <button key={x.iso} type="button" aria-pressed={on} disabled={x.full} onClick={() => pick(x.iso)} className={chip(on)}>
+                  {on && <Check size={15} strokeWidth={3} />}{clock(x.time)}{x.full ? ' · Full' : ''}
+                </button>
+              );
+            })}
+          </div>
+          {selectedDay && (
+            <p className="mt-3 text-sm font-bold text-brand">
+              Pickup {selectedDay.label} · {chosen?.asap ? 'ASAP' : clock(selectedDay.slots.find((x) => x.iso === chosen?.pickupAt)?.time ?? '00:00')}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 function usePickupData() {
@@ -52,45 +148,23 @@ export function PickupPicker({ showProducts = false }) {
   const { data, error } = usePickupData();
   const [hubId, setHubId] = useState(pickupSelection?.hubId ?? '');
   const [now, setNow] = useState(() => new Date());
-  const [usage, setUsage] = useState({});
   useEffect(() => pollWhileVisible(() => setNow(new Date()), 30000), []);
 
   const hub = data?.hubs.find((h) => h.id === (pickupSelection?.hubId || hubId)) ?? data?.hubs[0];
 
   useEffect(() => {
-    if (!hub) return;
-    let alive = true;
-    const load = async () => {
-      const { data: rows, error: e } = await supabase.rpc('pickup_slot_usage', { p_hub_id: hub.id });
-      if (alive && !e) setUsage(Object.fromEntries((rows ?? []).map((x) => [new Date(x.pickup_at).toISOString(), Number(x.booked)])));
-    };
-    load();
-    const stop = pollWhileVisible(load, 15000);
-    return () => { alive = false; stop(); };
-  }, [hub]);
-
-  useEffect(() => {
     if (data?.hubs.length === 1 && pickupSelection?.hubId !== data.hubs[0].id) {
       const h = data.hubs[0];
       setPickupSelection({ hubId: h.id, hubName: h.name, address: h.address, pickupAt: null, asap: false });
+    } else if (data && pickupSelection && !data.hubs.some((h) => h.id === pickupSelection.hubId)) {
+      // The saved hub was switched off or removed.
+      setPickupSelection(null);
     }
-  }, [data, pickupSelection?.hubId, setPickupSelection]);
-
-  const { weekday, minutes, date } = sgNowParts(now);
-  const slotISO = (time) => new Date(`${date}T${time}:00+08:00`).toISOString();
-  const slots = useMemo(() => {
-    if (!hub) return [];
-    const hours = hub.opening_hours?.find((d) => d.day === weekday);
-    return (hub.slots ?? []).filter((x) => x.day === weekday && x.capacity > 0
-      && Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3)) >= minutes + hub.ready_minutes
-      && hours && !hours.closed && (hours.allDay || (x.time >= hours.open && x.time < hours.close)) && !hub.temporarily_closed);
-  }, [hub, weekday, minutes]);
+  }, [data, pickupSelection, setPickupSelection]);
 
   if (!data) return <div className="card p-6 text-sm text-muted">{error || 'Loading pickup hubs…'}</div>;
   if (!hub) return <div className="card p-6 text-sm text-muted">No pickup locations available.</div>;
 
-  const open = hubOpen(hub, now);
-  const selectedSlot = pickupSelection?.hubId === hub.id ? (pickupSelection.asap ? 'ASAP' : pickupSelection.pickupAt) : '';
   const choose = (value) => setPickupSelection(value);
 
   const sections = data.sections.filter((x) => x.hub_id === hub.id && (!x.starts_at || new Date(x.starts_at) <= now) && (!x.ends_at || new Date(x.ends_at) > now));
@@ -104,10 +178,7 @@ export function PickupPicker({ showProducts = false }) {
         <div className="overflow-hidden rounded-3xl border border-line bg-white shadow-[0_6px_24px_-12px_rgba(15,23,42,0.18)]">
           <div className="relative overflow-hidden bg-gradient-to-br from-[#fff4cc] via-[#ffe9a3] to-[#ffd76a] px-6 pb-6 pt-5">
             <img src="/img/card-store.svg" alt="" className="pointer-events-none absolute -bottom-3 right-3 w-32 drop-shadow-lg sm:w-36" />
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${open ? 'bg-white text-[#0a7a2a]' : 'bg-white text-[#b91c1c]'}`}>
-              <span className={`h-2 w-2 rounded-full ${open ? 'animate-pulse bg-[#16a34a]' : 'bg-[#dc2626]'}`} />{open ? 'Open now' : 'Closed'}
-            </span>
-            <h3 className="mt-3 max-w-[65%] text-2xl font-extrabold leading-tight text-ink">{hub.name}</h3>
+            <h3 className="max-w-[65%] text-2xl font-extrabold leading-tight text-ink">{hub.name}</h3>
             <div className="mt-3 flex max-w-[65%] flex-wrap gap-2 text-[13px] font-semibold text-[#5c4300]">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1"><Timer size={14} /> Ready in {hub.ready_minutes} min</span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1">No delivery fee</span>
@@ -139,35 +210,16 @@ export function PickupPicker({ showProducts = false }) {
               <p className="text-xs text-muted">Choose when you'll collect your order</p>
             </div>
           </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {open && hub.asap_enabled && (
-              <button onClick={() => choose({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt: null, asap: true })} className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition ${selectedSlot === 'ASAP' ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`}>
-                {selectedSlot === 'ASAP' ? <Check size={15} strokeWidth={3} /> : <Zap size={15} className="text-[#f59e0b]" />} ASAP · {hub.ready_minutes} min
-              </button>
-            )}
-            {slots.map((x) => {
-              const iso = slotISO(x.time);
-              const full = (usage[iso] ?? 0) >= x.capacity;
-              const on = selectedSlot === iso;
-              return (
-                <button key={x.time} disabled={full} onClick={() => choose({ hubId: hub.id, hubName: hub.name, address: hub.address, pickupAt: iso, asap: false })} className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${on ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`}>
-                  {on && <Check size={15} strokeWidth={3} />}Today, {new Date(iso).toLocaleTimeString('en-SG', { timeZone: SG, hour: 'numeric', minute: '2-digit' })}{full ? ' · Full' : ''}
-                </button>
-              );
-            })}
-          </div>
-          {!slots.length && !(open && hub.asap_enabled) && <p className="mt-3 rounded-xl bg-[#f7f7f7] p-3 text-sm text-muted">No pickup times available today.</p>}
+          <PickupTimes key={hub.id} hub={hub} selection={pickupSelection} onSelection={choose} />
           {data.hubs.length > 1 && (
             <>
               <h4 className="mt-7 text-xs font-bold uppercase tracking-wider text-muted">Other hubs</h4>
               <div className="mt-3 space-y-2">
                 {data.hubs.filter((h) => h.id !== hub.id).map((h) => {
-                  const hOpen = hubOpen(h, now);
                   return (
                     <button key={h.id} onClick={() => { setHubId(h.id); choose(null); }} className="group flex w-full items-center gap-3 rounded-2xl border border-line p-3 text-left transition hover:border-brand hover:bg-brand-soft/40">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff4cc] text-[#b7791f]"><Store size={19} /></span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-ink">{h.name}</span><span className="block truncate text-xs text-muted">{h.address}</span></span>
-                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${hOpen ? 'bg-[#dcfce7] text-[#15803d]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}><span className={`h-1.5 w-1.5 rounded-full ${hOpen ? 'bg-[#16a34a]' : 'bg-[#dc2626]'}`} />{hOpen ? 'Open' : 'Closed'}</span>
                       <ChevronRight size={18} className="shrink-0 text-[#aaa] transition group-hover:translate-x-0.5 group-hover:text-brand" />
                     </button>
                   );

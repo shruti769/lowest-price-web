@@ -1,5 +1,6 @@
 import {useLiveEnabled} from '../lib/useLiveEnabled';
 import LivePayment from '../components/LivePayment';
+import PayNowPayment from '../components/PayNowPayment';
 import TestCheckout from '../components/TestCheckout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -47,6 +48,7 @@ function Success({ order }) {
       <h1 className="mt-6 text-3xl font-extrabold">Order placed!</h1>
       <p className="mt-2 text-muted">Thank you for shopping with Lowest Price SG Mart. Your order is pending until the store confirms payment.</p>
       {order.paidWith==='Razorpay'&&order.retailOrderId&&<LivePayment id={order.retailOrderId}/>}
+      {order.paidWith==='PayNow QR'&&order.retailOrderId&&<PayNowPayment orderId={order.retailOrderId}/>}
       <div className="card mt-8 p-5 text-left">
         <div className="flex justify-between text-sm"><span className="text-muted">Order</span><span className="font-bold">{order.ref}</span></div>
         <div className="mt-2 flex justify-between text-sm"><span className="text-muted">Items</span><span className="font-bold">{order.itemCount}</span></div>
@@ -65,7 +67,7 @@ function Success({ order }) {
 export default function Checkout() {
   const liveEnabled=useLiveEnabled();
   useDocumentTitle('Checkout');
-  const { storeAccepting, storeClosedMessage, modeConflicts, user, authReady, cart, totals, mode, setMode, pickupSelection, setPickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
+  const { storeAccepting, storePaused, storeClosedMessage, modeConflicts, user, authReady, cart, totals, mode, setMode, pickupSelection, setPickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
   const pickup = mode === 'STORE_PICKUP';
   const [step, setStep] = useState(0);
   const [details, setDetails] = useState(readDeliveryDetails);
@@ -81,7 +83,12 @@ export default function Checkout() {
     if (!tooHigh) setTipInput(input);
   };
   const tip = pickup ? 0 : Number(tipInput) || 0;
-  const [payment, setPayment] = useState('PayNow QR');
+  // Pickup for a later slot is allowed while the store is closed or paused; ASAP pickup is not while paused.
+  const storeBlocked = pickup ? !!(storePaused && pickupSelection?.asap) : !storeAccepting;
+  const storeBlockedMessage = pickup ? 'The store is not taking ASAP pickups right now. Choose a later pickup time.' : storeClosedMessage;
+  const [chosenPayment, setPayment] = useState('PayNow QR');
+  // Store pickup is paid at the store (cash or PayNow at the counter); the server saves it as 'Cash at pickup'.
+  const payment = pickup ? 'Cash on delivery' : chosenPayment;
   const [points, setPoints] = useState(0);
   const [quote, setQuote] = useState(null);
   const [maxPoints, setMaxPoints] = useState(0);
@@ -137,7 +144,7 @@ export default function Checkout() {
     placingRef.current = true; setPlacing(true); setPlaceError('');
     try {
       if (detailsError) throw new Error(detailsError);
-      if (!storeAccepting) throw new Error(storeClosedMessage);
+      if (storeBlocked) throw new Error(storeBlockedMessage);
       if (modeConflicts.length) throw new Error(`Remove the items not available for ${pickup ? 'store pickup' : 'delivery'} first.`);
       if (quoteBusy || quoteError || !verified) throw new Error(quoteError || 'Wait for checkout verification.');
       if (eligibleVoucher) {
@@ -162,6 +169,7 @@ export default function Checkout() {
         status: 'ACTIVE',
         total: verified.total,
         source: 'web',
+        expectedGift: verified.freeItem?.id ?? null,
         ...(pickup ? {} : { deliveryAddress: address, deliverySlot: slotId, deliveryInstructions: details.deliveryInstructions, deliveryLocation: isInSingapore(details.pin) ? details.pin : null }),
       };
       const booking = await bookOrder({ requestKey, order, voucher: eligibleVoucher?.code ?? '', points, pickup: pickup ? pickupSelection : null });
@@ -169,7 +177,7 @@ export default function Checkout() {
       writeJSON(pendingKey, { completed: true });
       // Only the store's own order number (or a short form of the order id) is shown, never a number made up here.
       const ref = booking?.order_snapshot?.orderNumber ?? (booking?.id ? `#${String(booking.id).slice(0, 8).toUpperCase()}` : 'Received');
-      setPlaced({ ref, retailOrderId: booking?.id, itemCount: totals.itemCount, paidWith: pickup && payment === 'Cash on delivery' ? 'Pay at pickup' : payment, total: verified.total, pointsToEarn: verified.pointsToEarn });
+      setPlaced({ ref, retailOrderId: booking?.id, itemCount: totals.itemCount, paidWith: pickup ? 'Pay at store' : payment, total: verified.total, pointsToEarn: verified.pointsToEarn });
       clearCart(); setVoucherCode(''); setPoints(0); refreshWallet();
       window.scrollTo(0, 0);
     } catch (e) {
@@ -247,14 +255,14 @@ export default function Checkout() {
                 {!pickup && slot && <p className="mt-1 text-sm text-muted">{slot.label} SGT</p>}
               </div>
               <div className="card p-5">
-                <TestCheckout key={JSON.stringify({items:cart.map(({id,quantity})=>({id,quantity})),pickup,slot:slotId,points,tip,voucher:eligibleVoucher?.code})} cart={{total:detailsError||!storeAccepting?0:total,hub:pickupSelection?.hubName,items:cart.map(({id,quantity})=>({id,quantity})),pickup,slot:slotId,points,tip,voucher:eligibleVoucher?.code}} />
+                <TestCheckout key={JSON.stringify({items:cart.map(({id,quantity})=>({id,quantity})),pickup,slot:slotId,points,tip,voucher:eligibleVoucher?.code})} cart={{total:detailsError||storeBlocked?0:total,hub:pickupSelection?.hubName,items:cart.map(({id,quantity})=>({id,quantity})),pickup,slot:slotId,points,tip,voucher:eligibleVoucher?.code}} />
               <h3 className="text-lg font-extrabold">Payment method</h3>
                 <p className="mt-1 text-sm text-muted">Your order remains pending until the store confirms payment. Points are earned only after payment and fulfilment.</p>
                 <div className="mt-4 space-y-3">
-                  {[...(liveEnabled?[['Razorpay',Banknote,'Reserve this order, then pay securely online.']]:[]),['PayNow QR', QrCode, 'Pay using the store’s verified PayNow details. Confirmation is required.'], ['Cash on delivery', Banknote, pickup ? 'Pay when collecting your order.' : 'Pay when your order is delivered.']].map(([m, Icon, sub]) => (
+                  {(pickup ? [['Cash on delivery', Store, 'Pay at the store when you collect your order (cash or PayNow at the counter).']] : [...(liveEnabled?[['Razorpay',Banknote,'Reserve this order, then pay securely online.']]:[]),['PayNow QR', QrCode, 'Pay using the store’s PayNow QR, then tell us you’ve paid. The store confirms it.'], ['Cash on delivery', Banknote, 'Pay when your order is delivered.']]).map(([m, Icon, sub]) => (
                     <button key={m} onClick={() => setPayment(m)} className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition ${payment === m ? 'border-brand bg-brand-soft/50' : 'border-[#ddd] hover:border-brand'}`}>
                       <Icon className={payment === m ? 'text-brand' : 'text-muted'} />
-                      <span className="flex-1"><span className="block font-bold">{m === 'Cash on delivery' && pickup ? 'Pay at pickup' : m}</span><span className="text-sm text-muted">{sub}</span></span>
+                      <span className="flex-1"><span className="block font-bold">{m === 'Cash on delivery' && pickup ? 'Pay at store' : m}</span><span className="text-sm text-muted">{sub}</span></span>
                       <span className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${payment === m ? 'border-brand' : 'border-[#bbb]'}`}>{payment === m && <span className="h-2.5 w-2.5 rounded-full bg-brand" />}</span>
                     </button>
                   ))}
@@ -270,8 +278,8 @@ export default function Checkout() {
               </div>
               {placeError && <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm font-semibold text-[#991b1b]">{placeError}</div>}
               <ModeConflictNotice />
-              {!storeAccepting && <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm font-semibold text-[#991b1b]">{storeClosedMessage}</div>}
-              <button disabled={placing || quoteBusy || !verified || !storeAccepting || modeConflicts.length > 0} onClick={placeOrder} className="btn-primary w-full py-4 text-base">
+              {storeBlocked && <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm font-semibold text-[#991b1b]">{storeBlockedMessage}</div>}
+              <button disabled={placing || quoteBusy || !verified || storeBlocked || modeConflicts.length > 0} onClick={placeOrder} className="btn-primary w-full py-4 text-base">
                 {placing ? <><Loader2 className="animate-spin" size={18} /> Placing order…</> : <>Place order{total != null ? ` · ${sgd(total)}` : ''}</>}
               </button>
             </>

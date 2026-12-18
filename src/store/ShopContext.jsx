@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchActiveVouchers, fetchHomepageSections, fetchSharedCatalogue, fetchStorefrontContent, voucherEligibility } from '../lib/catalogue';
-import { fetchLoyaltyWallet, fetchWishlistIds, profileFromUser, saveProfileDetails, setWishlisted } from '../lib/account';
+import { fetchLoyaltyWallet, fetchWishlistIds, profileFromUser, saveProfileDetails, setWishlisted, contactPhone } from '../lib/account';
 import { BCRS_DEPOSIT, readJSON, writeJSON } from '../lib/format';
 import { sanitizeAddresses } from '../lib/addressBook';
 import { useCartSync } from '../lib/cartSync';
@@ -317,7 +317,7 @@ export function ShopProvider({ children }) {
   // ---- profile: stored on the signed-in account, so it follows the customer across devices ----
   const profile = useMemo(() => {
     const p = profileFromUser(user);
-    return p ? { ...p, phoneNumber: user.phone ? `+${user.phone.replace(/^\+/, '')}` : '', joinedAt: user.created_at } : null;
+    return p ? { ...p, phoneNumber: contactPhone(user), joinedAt: user.created_at } : null;
   }, [user]);
   // updateUser fires USER_UPDATED, which refreshes `session` (and so `profile`) via onAuthStateChange.
   const saveProfile = useCallback((details) => saveProfileDetails(details), []);
@@ -367,7 +367,7 @@ export function ShopProvider({ children }) {
 
   // Signed in: the store's total for this cart, including bundle offers (only the server knows those).
   const eligibleVoucher = vouchers.find((v) => v.code === voucherCode && voucherEligibility(v, totals.subtotal).eligible);
-  const cartQuote = useCartQuote(userId, liveCart, mode === 'STORE_PICKUP', eligibleVoucher?.code ?? '', settings.storeIsOpen && !modeConflicts.length);
+  const cartQuote = useCartQuote(userId, liveCart, mode === 'STORE_PICKUP', eligibleVoucher?.code ?? '', (settings.storeIsOpen || mode === 'STORE_PICKUP') && !modeConflicts.length);
   // Items after bundle offers (cart button).
   const basketTotal = cartQuote ? Number(cartQuote.subtotal) - Number(cartQuote.bundleDiscount ?? 0) : totals.subtotal;
   const storeChat = useStoreChat(userId);

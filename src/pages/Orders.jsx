@@ -1,10 +1,11 @@
 import LivePayment from '../components/LivePayment';
+import PayNowPayment from '../components/PayNowPayment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, ChevronRight, CircleDashed, ClipboardList, Loader2, PackageCheck, RotateCcw, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, CircleDashed, ClipboardList, Loader2, PackageCheck, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { supabase } from '../lib/supabase';
-import { cancelMyOrder, cancelRetailOrder, fetchMyOrders, fetchPickupOrder, fetchRetailOrder, fetchWholesaleOrder, isCash, paymentLabel } from '../lib/account';
+import { cancelMyOrder, cancelRetailOrder, fetchMyOrders, hideMyOrder, fetchPickupOrder, fetchRetailOrder, fetchWholesaleOrder, isCash, paymentLabel } from '../lib/account';
 import { FALLBACK_IMAGE } from '../lib/catalogue';
 import { pollWhileVisible } from '../lib/pollWhileVisible';
 import RiderLiveMap from '../components/RiderLiveMap';
@@ -60,13 +61,24 @@ export function OrdersPage() {
   // Reports what was really added: wholesale packs, products no longer sold, out of stock (or delivery-only
   // in pickup mode) are skipped.
   const reorder = (items) => {
-    const lines = items ?? [];
+    // Checkout re-checks gift eligibility: never re-buy a free item.
+    const lines = (items ?? []).filter((i) => !i.freeItem);
     let added = 0;
     for (const i of lines) { const p = !i.wholesale && productById.get(i.id); if (p && addToCart(p, i.quantity, { silent: true })) added++; }
     const skipped = lines.length - added;
     notify(!added ? 'These items are no longer available'
       : skipped ? `${added} of ${lines.length} items added to your cart · ${skipped} unavailable`
         : `${added} item${added === 1 ? '' : 's'} added to your cart`);
+  };
+  const deleteOrder = async (o) => {
+    if (!window.confirm('Delete this order? It will be removed from your order history on the website and app. The store keeps its record.')) return;
+    try {
+      await hideMyOrder(o);
+      setOrders((list) => (list ?? []).filter((x) => x.key !== o.key));
+      notify('Order deleted');
+    } catch (e) {
+      notify(e?.message || 'Could not delete the order. Please try again.');
+    }
   };
   const visible = (orders ?? []).filter((o) => tab === 'ALL' || o.status === tab);
 
@@ -115,6 +127,7 @@ export function OrdersPage() {
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                 <p className="text-sm text-muted">{o.itemCount ?? o.items?.length} items · <b className="text-ink">{sgd(o.total)}</b></p>
                 <div className="flex gap-2">
+                  {o.status !== 'ACTIVE' && (o.retailOrderId || o.wholesaleOrderId || o.bookingId) && <button onClick={() => void deleteOrder(o)} aria-label={`Delete order ${o.orderNumber ?? ''}`} className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-bold text-[#b91c1c] hover:border-[#b91c1c]"><Trash2 size={15} /> Delete</button>}
                   <button onClick={() => reorder(o.items)} className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-bold hover:border-brand hover:text-brand"><RotateCcw size={15} /> Reorder</button>
                   {(o.retailOrderId || o.wholesaleOrderId || o.bookingId) && <Link to={o.retailOrderId ? `/orders/${o.retailOrderId}` : o.wholesaleOrderId ? `/orders/wholesale/${o.wholesaleOrderId}` : `/orders/pickup/${o.bookingId}`} className="flex items-center gap-1 rounded-lg bg-brand px-3 py-2 text-sm font-bold text-white">Track <ChevronRight size={15} /></Link>}
                 </div>
@@ -225,6 +238,7 @@ function RetailDetail({ id }) {
             {snap?.deliveryAddress && <p className="mt-1 text-sm"><b>Address:</b> {snap.deliveryAddress}</p>}
             {snap?.pickup?.hubName && <p className="mt-1 text-sm"><b>Pickup:</b> {snap.pickup.hubName}</p>}
             {order.status==='PENDING' && (snap?.paidWith??order.payment_method)==='Card'&&<LivePayment key={id} id={id} onPaid={refresh}/>}
+            {order.status==='PENDING' && order.payment_method==='PayNow'&&<PayNowPayment key={id} orderId={id} onReported={refresh}/>}
             {payment && <p className="mt-1 text-sm"><b>Payment:</b> {payment}</p>}
           </div>
           {!!snap?.edits?.length && (

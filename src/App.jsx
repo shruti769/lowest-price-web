@@ -1,4 +1,5 @@
 import TestPaymentMonitor from './components/TestPaymentMonitor';
+import RemovedLoginWatcher from './components/RemovedLoginWatcher';
 import { lazy } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ShopProvider } from './store/ShopContext';
@@ -75,6 +76,7 @@ export default function App() {
     <ShopProvider>
       <BrowserRouter>
         <TestPaymentMonitor />
+        <RemovedLoginWatcher />
         <AppRoutes />
       </BrowserRouter>
     </ShopProvider>

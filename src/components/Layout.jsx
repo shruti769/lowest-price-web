@@ -362,14 +362,17 @@ export default function Layout() {
   const { pathname } = useLocation();
   const [cartOpen, setCartOpen] = useState(false);
   const navigate = useNavigate();
-  const { settings, user, authReady, notify } = useShop();
+  const { settings, user, authReady, notify, mode } = useShop();
   const orderAlerts = useOrderAlerts({ userId: user?.id ?? null, authReady, notify, navigate });
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const openCart = () => (window.innerWidth < 768 ? navigate('/cart') : setCartOpen(true));
+  // Like the app: store closed / paused only stops delivery. Pickup can still be booked for a later time
+  // (the pickup time picker says when the store is offline and offers no ASAP while paused).
+  const pickup = mode === 'STORE_PICKUP';
   return (
     <div className="flex min-h-screen flex-col">
       <Header onOpenCart={openCart} orderAlerts={orderAlerts} />
-      {!settings.storeIsOpen ? (
+      {pickup ? null : !settings.storeIsOpen ? (
         <div role="status" className="bg-[#fff0f0] px-4 py-2.5 text-center text-sm font-bold text-[#b42318]">Store is currently closed. You can browse, but orders are paused.</div>
       ) : <StoreStatusBanner />}
       <main className="flex-1"><Suspense fallback={<div className="flex justify-center py-20 text-muted"><Loader2 className="animate-spin" size={28} /></div>}><Outlet /></Suspense></main>

@@ -12,6 +12,7 @@ export default function ProfileForm({ initial, submitLabel = 'Continue', onSubmi
     dateOfBirth: initial?.dateOfBirth ?? '',
     gender: initial?.gender ?? '',
     marketingOptIn: initial?.marketingOptIn ?? false,
+    phoneNumber: initial?.phoneNumber ?? '',
   }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,6 +36,9 @@ export default function ProfileForm({ initial, submitLabel = 'Continue', onSubmi
 
       <label className={label} htmlFor="pf-email">Email address</label>
       <input id="pf-email" type="email" autoComplete="email" value={form.email} onChange={(e) => set('email', e.target.value)} className="input mt-2" />
+
+      <label className={label} htmlFor="pf-phone">Phone number</label>
+      <input id="pf-phone" type="tel" autoComplete="tel" placeholder="+65 9123 4567" value={form.phoneNumber} onChange={(e) => set('phoneNumber', e.target.value)} className="input mt-2" />
 
       <label className={label} htmlFor="pf-dob">Date of birth</label>
       <input id="pf-dob" type="date" autoComplete="bday" min="1900-01-01" max={today()} value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} className="input mt-2" />

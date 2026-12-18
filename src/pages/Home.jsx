@@ -36,26 +36,33 @@ function Hero() {
   );
 }
 
+// Same GrabMart store link as the app's home "GrabMart" shortcut.
+const GRABMART_URL = 'https://r.grab.com/o/NRjmqiue';
+
 function PromoCards() {
   const { setMode, vouchers } = useShop();
   const top = vouchers[0];
   const cards = [
     { to: '/categories', art: '/img/card-delivery-van.svg', bg: 'from-[#0aa5a5] to-[#057a7a]', title: 'Home delivery', text: 'See the delivery times and fees available right now at checkout.', cta: 'Order Now' },
     { onClick: () => setMode('STORE_PICKUP'), art: '/img/card-store.svg', bg: 'from-[#f8c51c] to-[#f0a500]', dark: true, title: 'Store pickup', text: 'Skip delivery fees. Order online and collect from the store.', cta: 'Pick a hub' },
+    { href: GRABMART_URL, art: '/img/grabmart-bag.svg', bg: 'from-[#e8f8ee] to-[#bfeccf]', dark: true, title: 'GrabMart', logo: true, text: 'Prefer Grab? Order Lowest Price SG Mart on GrabMart.', cta: 'Open GrabMart', label: 'Open Lowest Price SG Mart on GrabMart (opens in a new tab)' },
     { to: '/offers', art: '/img/card-voucher.svg', bg: 'from-[#8b5cf6] to-[#6d28d9]', title: top ? `${top.discountType === 'percentage' ? `${top.value}%` : sgd(top.value)} off with ${top.code}` : 'Vouchers & points', text: top ? `On orders above ${sgd(top.minOrder)}` : 'See the vouchers and loyalty points you can use at checkout.', cta: 'View offers' },
   ];
   return (
-    <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:px-0">
-      {cards.map(({ to, onClick, art, bg, title, text, cta, dark }) => {
+    <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:px-0 lg:grid-cols-4">
+      {cards.map(({ to, href, onClick, art, bg, title, text, cta, dark, logo, label }) => {
         const inner = (
           <>
             <img src={art} alt="" className="pointer-events-none absolute bottom-1 right-1 w-24 object-contain transition duration-300 group-hover:-translate-y-1 group-hover:scale-105 md:w-28" />
-            <p className="max-w-[70%] text-lg font-extrabold leading-tight md:text-xl">{title}</p>
+            {logo ? (
+              <p className="flex h-7 max-w-[70%] items-center gap-1"><img src="/img/grab-logo.png" alt="Grab" className="h-6 w-auto" /><span className="text-lg font-black leading-none text-[#009A48] md:text-xl">MART</span></p>
+            ) : <p className="max-w-[70%] text-lg font-extrabold leading-tight md:text-xl">{title}</p>}
             <p className={`mt-1 max-w-[66%] text-xs leading-snug md:text-[13px] ${dark ? 'text-black/70' : 'text-white/90'}`}>{text}</p>
             <span className={`mt-4 inline-block rounded-lg px-3 py-1.5 text-xs font-extrabold ${dark ? 'bg-[#1f1f1f] text-white' : 'bg-white text-[#1f1f1f]'}`}>{cta}</span>
           </>
         );
         const cls = `group relative block w-[78%] shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br ${bg} p-5 text-left md:w-auto ${dark ? 'text-[#1f1f1f]' : 'text-white'}`;
+        if (href) return <a key={title} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className={cls}>{inner}</a>;
         return to ? <Link key={title} to={to} className={cls}>{inner}</Link> : <button key={title} onClick={onClick} className={cls}>{inner}</button>;
       })}
     </div>
