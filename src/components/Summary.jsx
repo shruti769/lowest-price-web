@@ -26,12 +26,27 @@ export default function Summary({ totals: local0, pickup, voucher, quote, tip = 
   const vDiscount = quote ? quote.voucherDiscount : voucherDiscount(voucher, totals.subtotal);
   const lDiscount = quote?.loyaltyDiscount ?? 0;
   const bDiscount = quote?.bundleDiscount ?? 0;
+  // Complimentary item the server adds when the order meets a free-gift promotion's minimum spend.
+  const gift = quote?.freeItem;
   const local = Math.max(0, totals.subtotal + totals.smallOrderFee + totals.platformFee + deliveryFee - vDiscount - lDiscount - bDiscount) + totals.bcrsDeposit + (pickup ? 0 : tip);
   const total = quote?.total ?? local;
   return (
     <div className="space-y-2.5">
       <Row label={`Basket total (${totals.itemCount} ${totals.itemCount === 1 ? 'item' : 'items'})`} value={sgd(totals.subtotal)} />
-      {bDiscount > 0 && <Row green label="Bundle offer" value={`-${sgd(bDiscount)}`} />}
+      {gift && (
+        <div className="flex items-center gap-2.5 rounded-xl bg-[#eaf8f1] p-3">
+          {gift.image && <img src={gift.image} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-white object-contain" />}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#12653c]">Free item · 1 × {gift.name}</p>
+            <p className="mt-0.5 text-xs text-[#365b48]">Minimum spend of {sgd(gift.minimumSpend)} met</p>
+          </div>
+          <span className="text-sm font-bold text-[#12653c]">{sgd(0)}</span>
+        </div>
+      )}
+      {/* One row per bundle the server applied; older quotes only carry the combined bundleDiscount. */}
+      {quote?.bundles?.length
+        ? quote.bundles.map((deal) => <Row key={deal.id} green label={`Bundle ×${deal.sets} · ${String(deal.name ?? '').split(' · ')[0]}`} value={`-${sgd(deal.savings)}`} />)
+        : bDiscount > 0 && <Row green label="Bundle offer" value={`-${sgd(bDiscount)}`} />}
       {vDiscount > 0 && <Row green label="Voucher discount" value={`-${sgd(vDiscount)}`} />}
       {lDiscount > 0 && <Row green label="Loyalty discount" value={`-${sgd(lDiscount)}`} />}
       <Row green label={pickup ? 'Store pickup' : 'Delivery fee'} value={pickup || deliveryFee === 0 ? 'FREE' : sgd(deliveryFee)} />

@@ -157,6 +157,8 @@ export default function Product() {
             <span className="text-3xl font-extrabold">{sgd(product.price)}</span>
             {pct > 0 && <><span className="text-lg text-[#999]">MRP <span className="line-through">{sgd(product.oldPrice)}</span></span><span className="rounded-md bg-blue px-2 py-1 text-xs font-extrabold text-white">{pct}% OFF</span></>}
           </div>
+          {/* Every bundle offer for this product, one per line (same text as the app's product page). */}
+          {product.bundleLabel && !product.wholesale && <p className="mt-3 whitespace-pre-line rounded-[10px] bg-[#99FFFF] p-2.5 text-sm font-bold text-[#07364A]">{product.bundleLabel}</p>}
           {product.bcrsContainerCount ? <p className="mt-2 text-xs text-muted">{bcrsLabel(product)}</p> : null}
           {lowStock && <p className="mt-3 text-sm font-semibold text-[#b54708]">Only {product.stockQuantity} left in stock</p>}
 

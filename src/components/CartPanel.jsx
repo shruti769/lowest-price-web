@@ -40,6 +40,8 @@ export default function CartPanel({ onClose }) {
   const location = useLocation();
   const go = (to, state) => { onClose?.(); navigate(to, { state }); };
   const toMin = settings.minimumOrder - basketTotal;
+  // Like the app: a closed or paused store stops delivery only; pickup can be booked for a later time.
+  const storeBlocked = !pickup && !storeAccepting;
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -123,9 +125,9 @@ export default function CartPanel({ onClose }) {
             </div>
           </div>
           <div className="bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-            <button disabled={!storeAccepting || modeConflicts.length > 0} onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50">
+            <button disabled={storeBlocked || modeConflicts.length > 0} onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50">
               <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(cartQuote?.total ?? totals.total - voucherDiscount(eligibleVoucher, totals.subtotal))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Estimated total</span></span>
-              <span className="flex items-center gap-1 font-extrabold">{!settings.storeIsOpen ? 'Store closed' : !storeAccepting ? 'Orders paused' : modeConflicts.length ? 'Remove unavailable items' : user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
+              <span className="flex items-center gap-1 font-extrabold">{storeBlocked ? (!settings.storeIsOpen ? 'Store closed' : 'Orders paused') : modeConflicts.length ? 'Remove unavailable items' : user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
             </button>
             <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-muted"><Bike size={12} /> Estimated total · final total at checkout</p>
           </div>

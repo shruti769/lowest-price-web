@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Camera, ChevronRight, ClipboardList, Copy, Crown, FileText, Headphones, Heart, Loader2, LogOut, Pencil, Tag, Wallet, Zap } from 'lucide-react';
+import { Camera, ChevronRight, ClipboardList, Copy, Crown, FileText, Headphones, Heart, Loader2, LogOut, Pencil, Tag, Trash2, Wallet, Zap } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { voucherEligibility } from '../lib/catalogue';
 import { ProductGrid, ProductShelf, SectionHeader } from '../components/Shelves';
 import { sgd } from '../lib/format';
 import ProfileForm from '../components/ProfileForm';
 import AddressBook from '../components/AddressBook';
-import { avatarUrlOf, fetchLpWallet, uploadProfilePhoto, WALLET_TITLES } from '../lib/account';
+import { avatarUrlOf, fetchLpWallet, uploadProfilePhoto, WALLET_TITLES, contactPhone } from '../lib/account';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 export function AccountPage() {
@@ -29,7 +29,7 @@ export function AccountPage() {
           <ProfilePhoto user={user} name={name} notify={notify} />
           <div className="flex-1">
             <h1 className="text-2xl font-extrabold">{name}</h1>
-            <p className="text-sm text-white/80">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : profile?.phoneNumber}</p>
+            <p className="text-sm text-white/80">{profile?.phoneNumber || contactPhone(user)}</p>
             <p className="text-xs text-white/70">Member since {new Date(joined).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</p>
           </div>
           <button onClick={() => setEditing(true)} className="flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-bold backdrop-blur hover:bg-white/25"><Pencil size={15} /> Edit profile</button>
@@ -76,6 +76,7 @@ export function AccountPage() {
             ['/offers', Tag, 'Offers & vouchers', 'Codes and deals available now'],
             ['/help', Headphones, 'Help & support', storeChat.message ? 'The store sent you a message' : 'FAQs and chat with our team'],
             ['/terms', FileText, 'Terms & conditions', 'Delivery areas, fees and policies'],
+            ['/delete-account', Trash2, 'Delete account', 'Request permanent deletion of your account and data'],
           ].map(([to, Icon, title, sub]) => (
             <Link key={to} to={to} className="flex items-center gap-4 p-5 transition hover:bg-[#fafafa]">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft"><Icon size={20} className="text-brand" /></span>

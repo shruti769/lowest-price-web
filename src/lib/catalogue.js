@@ -15,12 +15,14 @@ export async function fetchSharedCatalogue(productIds) {
     .order('created_at', { ascending: false });
   if (productIds) productQuery = productQuery.in('id', productIds);
 
-  const [categoriesResult, productsResult, promotionResult, flashResult] = await Promise.all([
+  const [categoriesResult, productsResult, promotionResult, flashResult, bundleResult] = await Promise.all([
     supabase.from('categories').select('id,name,image_url,show_on_home').eq('is_active', true).order('sort_order').order('name'),
     productQuery,
     supabase.from('promotions').select('discount_type,discount_value,starts_at,ends_at,promotion_products(product_id)').eq('is_active', true).lte('starts_at', now).order('created_at').order('id'),
     supabase.from('flash_sales').select('discount_percentage,starts_at,ends_at,flash_sale_products(product_id)').eq('is_active', true).lte('starts_at', now).gt('ends_at', now).order('created_at').order('id'),
+    supabase.rpc('active_bundle_campaigns'),
   ]);
+  // Bundle offers are optional: like the app, a failed lookup just shows no bundle labels.
   for (const r of [categoriesResult, productsResult, promotionResult, flashResult]) if (r.error) throw r.error;
 
   const categories = (categoriesResult.data ?? []).map((c) => ({
@@ -30,6 +32,9 @@ export async function fetchSharedCatalogue(productIds) {
     showOnHome: Boolean(c.show_on_home),
   }));
   const names = new Map(categories.map((c) => [c.id, c.name]));
+
+  // Bundles do not change the single-unit price. Checkout validates complete sets (same as the app).
+  const bundleLabels = bundleOffersByProduct(bundleResult.data);
 
   const discounts = new Map();
   for (const promo of promotionResult.data ?? []) {
@@ -50,9 +55,13 @@ export async function fetchSharedCatalogue(productIds) {
         : original;
       // Round to cents the same way checkout does (2.115 -> 2.12), so the price shown is the price charged.
       const effective = Math.round((rawEffective + Number.EPSILON) * 100) / 100;
+      const offers = bundleLabels.get(p.id);
       return {
         id: p.id,
         name: p.name,
+        // Every offer for the product page, one per line; the first offer's short text for the card strip.
+        bundleLabel: offers?.map((o) => o.detail).join('\n'),
+        bundleBadge: offers?.[0]?.badge,
         subtitle: p.subtitle ?? undefined,
         size: p.size ?? undefined,
         description: p.description ?? undefined,
@@ -77,6 +86,22 @@ export async function fetchSharedCatalogue(productIds) {
     });
 
   return { categories, products };
+}
+
+// Rows of active_bundle_campaigns -> Map(productId -> [{ badge, detail }]).
+// badge: "Buy 2, S$5.00 off" / "Any 3 for S$10.00" / "One each 10% off"; detail adds the products for mixed bundles.
+export function bundleOffersByProduct(deals) {
+  const byProduct = new Map();
+  for (const deal of deals ?? []) {
+    const price = `S$${Number(deal.amount).toFixed(2)}`;
+    const value = deal.method === 'percentage' ? `${deal.amount}% off` : deal.method === 'fixed' ? `${price} off` : `for ${price}`;
+    const badge = deal.kind === 'different'
+      ? `One each ${value}`
+      : deal.method === 'bundle-price' ? `Any ${deal.qty} ${value}` : `Buy ${deal.qty}, ${value}`;
+    const detail = deal.kind === 'different' ? `${badge} · ${(deal.labels ?? []).join(' + ')}` : badge;
+    for (const id of deal.ids ?? []) byProduct.set(id, [...(byProduct.get(id) ?? []), { badge, detail }]);
+  }
+  return byProduct;
 }
 
 export async function fetchHomepageSections() {

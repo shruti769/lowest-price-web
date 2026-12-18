@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, Bell, BellOff, Check, ChevronDown, ChevronRight, Headphones, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Truck, User } from 'lucide-react';
+import { ArrowLeft, Loader2, Bell, BellOff, Check, ChevronDown, ChevronRight, Headphones, Heart, LogOut, Package, Search, ShoppingCart, Store, Tag, Trash2, Truck, User } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { searchProducts } from '../lib/catalogue';
 import { supabase } from '../lib/supabase';
@@ -238,7 +238,7 @@ function AccountMenu() {
       {open && (
         <div className="absolute right-0 top-full z-50 mt-3 w-60 rounded-2xl border border-line bg-white p-2 shadow-xl">
           <p className="px-3 pb-2 pt-1 text-sm font-extrabold">{profile?.fullName || 'My Account'}<span className="block text-xs font-normal text-muted">{user.phone ? `+${user.phone.replace(/^\+/, '')}` : ''}</span></p>
-          {[['/orders', Package, 'My Orders'], ['/wishlist', Heart, 'Wishlist'], ['/offers', Tag, 'Offers & Vouchers'], ['/account', User, 'Account & Points'], ['/help', Headphones, 'Help & chat']].map(([to, Icon, l]) => (
+          {[['/orders', Package, 'My Orders'], ['/wishlist', Heart, 'Wishlist'], ['/offers', Tag, 'Offers & Vouchers'], ['/account', User, 'Account & Points'], ['/help', Headphones, 'Help & chat'], ['/delete-account', Trash2, 'Delete account']].map(([to, Icon, l]) => (
             <Link key={to} to={to} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-[#f7f7f7]"><Icon size={16} className="text-muted" /> {l}{to === '/help' && storeChat.message && <span className="ml-auto h-2 w-2 rounded-full bg-alert" aria-label="New message from the store" />}</Link>
           ))}
           <button onClick={() => { signOut(); setOpen(false); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#b91c1c] hover:bg-[#fef2f2]"><LogOut size={16} /> Log out</button>
@@ -362,14 +362,17 @@ export default function Layout() {
   const { pathname } = useLocation();
   const [cartOpen, setCartOpen] = useState(false);
   const navigate = useNavigate();
-  const { settings, user, authReady, notify } = useShop();
+  const { settings, user, authReady, notify, mode } = useShop();
   const orderAlerts = useOrderAlerts({ userId: user?.id ?? null, authReady, notify, navigate });
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const openCart = () => (window.innerWidth < 768 ? navigate('/cart') : setCartOpen(true));
+  // Like the app: store closed / paused only stops delivery. Pickup can still be booked for a later time
+  // (the pickup time picker says when the store is offline and offers no ASAP while paused).
+  const pickup = mode === 'STORE_PICKUP';
   return (
     <div className="flex min-h-screen flex-col">
       <Header onOpenCart={openCart} orderAlerts={orderAlerts} />
-      {!settings.storeIsOpen ? (
+      {pickup ? null : !settings.storeIsOpen ? (
         <div role="status" className="bg-[#fff0f0] px-4 py-2.5 text-center text-sm font-bold text-[#b42318]">Store is currently closed. You can browse, but orders are paused.</div>
       ) : <StoreStatusBanner />}
       <main className="flex-1"><Suspense fallback={<div className="flex justify-center py-20 text-muted"><Loader2 className="animate-spin" size={28} /></div>}><Outlet /></Suspense></main>

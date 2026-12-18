@@ -9,6 +9,7 @@ import DeliveryAddress from '../components/DeliveryAddress';
 import { DETAILS_KEY, deliveryAddressText, readDeliveryDetails } from '../lib/deliveryDetails';
 import { isInSingapore } from '../lib/deliveryLocation';
 import { pollWhileVisible } from '../lib/pollWhileVisible';
+import { dropPassedPickup } from '../lib/pickupTimes';
 import { fetchWholesale } from '../lib/wholesale';
 import { changePacks, fulfilmentFor, quoteItems, reconcile, withSlotFee } from '../lib/wholesaleCart';
 import { readJSON, sgd, writeJSON } from '../lib/format';
@@ -64,7 +65,7 @@ function Grid({ title, packs, cart, onChange }) {
 }
 
 function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
-  const { user, storeAccepting, storeClosedMessage, pickupSelection, setPickupSelection } = useShop();
+  const { user, storeAccepting, storePaused, storeClosedMessage, pickupSelection, setPickupSelection } = useShop();
   const location = useLocation();
   const [choice, setChoice] = useState('');
   const cartPacks = useMemo(() => cart.map((l) => packsById.get(l.id)).filter(Boolean), [cart, packsById]);
@@ -107,11 +108,15 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
       : !/(^|\D)\d{6}(\D|$)/.test(address) ? 'Add your 6-digit postal code to the delivery address.'
         : !slot ? 'Select a delivery slot.' : '';
   const problem = !user ? '' : blocked || verified?.error || missing;
+  // Like the app: a closed or paused store stops delivery; pickup can still be booked for a later time,
+  // only ASAP pickup waits until the pause ends.
+  const storeBlocked = isPickup ? !!(storePaused && pickup?.asap) : !storeAccepting;
+  const storeMessage = isPickup ? 'The store is not taking ASAP pickups right now. Choose a later pickup time.' : storeClosedMessage;
 
   const place = async () => {
-    if (placingRef.current || problem || !priced || !storeAccepting) return;
+    if (placingRef.current || problem || !priced || storeBlocked) return;
     if (isPickup && !pickup.asap && new Date(pickup.pickupAt).getTime() <= Date.now()) {
-      setPickupSelection({ ...pickup, pickupAt: null });
+      setPickupSelection(dropPassedPickup(pickup));
       setPlaceError('Your pickup time has passed. Choose a new pickup time.');
       return;
     }
@@ -121,6 +126,12 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
       const pendingKey = `lpsg:wholesale-pending:${user.id}`;
       const pending = readJSON(pendingKey, null);
       const requestKey = pending?.signature === signature ? pending.key : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      // A retry of an order that did go through must reach the server, which returns that same order.
+      if (pending?.signature !== signature) {
+        const { data: store } = await supabase.rpc('get_store_status');
+        const paused = store?.mode === 'PAUSED' && (!store.pausedUntil || new Date(store.pausedUntil).getTime() > Date.now());
+        if (paused && (!isPickup || pickup.asap)) throw new Error('The store is not taking new orders right now. Please try again later.');
+      }
       writeJSON(pendingKey, { signature, key: requestKey });
       const { data, error } = isPickup
         ? await supabase.rpc('book_wholesale_order', {
@@ -216,9 +227,9 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
               {!verified && !blocked && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Checking the total with the store…</p>}
               {problem && <p className="text-sm font-semibold text-[#b54708]">{problem}</p>}
               {placeError && <p className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-sm font-semibold text-[#991b1b]">{placeError}</p>}
-              {!storeAccepting && <p className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-sm font-semibold text-[#991b1b]">{storeClosedMessage}</p>}
-              <TestCheckout key={JSON.stringify({items,pickup:isPickup,wholesale:true,slot:slot?.id})} cart={{total:problem||!storeAccepting?0:priced?.total,hub:pickup?.hubName,items,pickup:isPickup,wholesale:true,slot:slot?.id}} />
-              <button disabled={placing || !!problem || !priced || !storeAccepting} onClick={place} className="btn-primary w-full py-3.5">
+              {storeBlocked && <p className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-sm font-semibold text-[#991b1b]">{storeMessage}</p>}
+              <TestCheckout key={JSON.stringify({items,pickup:isPickup,wholesale:true,slot:slot?.id})} cart={{total:problem||storeBlocked?0:priced?.total,hub:pickup?.hubName,items,pickup:isPickup,wholesale:true,slot:slot?.id}} />
+              <button disabled={placing || !!problem || !priced || storeBlocked} onClick={place} className="btn-primary w-full py-3.5">
                 {placing ? <><Loader2 size={18} className="animate-spin" /> Placing order…</> : <>Place wholesale order{priced && !blocked ? ` · ${sgd(Number(priced.total))}` : ''}</>}
               </button>
             </div>
