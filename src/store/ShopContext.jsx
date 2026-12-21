@@ -1,3 +1,4 @@
+import { availability } from '../lib/storeAvailability';
 /* eslint-disable react-refresh/only-export-components -- context file exports its hook + helpers */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
@@ -149,10 +150,13 @@ export function ShopProvider({ children }) {
   const pausedUntilMs = storeStatus?.mode === 'PAUSED' && storeStatus.pausedUntil ? new Date(storeStatus.pausedUntil).getTime() : 0;
   useEffect(() => {
     if (!pausedUntilMs || !storeStatus) return;
-    const t = setTimeout(loadStoreStatus, Math.max(0, pausedUntilMs - storeStatus.checkedAt) + 1000);
+    const delay = pausedUntilMs - storeStatus.checkedAt;
+    if (delay <= 0 || delay > 60000) return; // Longer pauses use the minute refresh.
+    const t = setTimeout(loadStoreStatus, delay + 1000);
     return () => clearTimeout(t);
   }, [pausedUntilMs, storeStatus, loadStoreStatus]);
-  const storePaused = storeStatus?.mode === 'PAUSED' && (!pausedUntilMs || pausedUntilMs > storeStatus.checkedAt);
+  const { paused: storePaused, closed: deliveryClosed, message } = availability(storeStatus);
+
 
   // ---- toast ----
   const [toast, setToast] = useState('');
@@ -359,10 +363,9 @@ export function ShopProvider({ children }) {
 
   const settings = storefront.settings;
   // Orders are taken only while the store is open (storefront switch) and not paused (store status).
-  const storeAccepting = settings.storeIsOpen && !storePaused;
+  const storeAccepting = settings.storeIsOpen && !storePaused && !deliveryClosed;
   const storeClosedMessage = !settings.storeIsOpen ? 'Store is currently closed. Orders are paused, please try again later.'
-    : storePaused ? `The store is not taking new orders right now. ${storeStatus?.pausedUntil ? `You can order again after ${new Date(storeStatus.pausedUntil).toLocaleTimeString('en-SG', { timeZone: 'Asia/Singapore', hour: 'numeric', minute: '2-digit' }).toLowerCase()}.` : 'Please try again a little later.'}`
-      : '';
+    : message;
   const totals = useMemo(() => cartTotals(liveCart, mode === 'STORE_PICKUP', settings), [liveCart, mode, settings]);
 
   // Signed in: the store's total for this cart, including bundle offers (only the server knows those).

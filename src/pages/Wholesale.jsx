@@ -130,6 +130,7 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
       if (pending?.signature !== signature) {
         const { data: store } = await supabase.rpc('get_store_status');
         const paused = store?.mode === 'PAUSED' && (!store.pausedUntil || new Date(store.pausedUntil).getTime() > Date.now());
+        if (!isPickup && store?.deliveryUntil === null) throw new Error('Delivery is closed outside business hours.');
         if (paused && (!isPickup || pickup.asap)) throw new Error('The store is not taking new orders right now. Please try again later.');
       }
       writeJSON(pendingKey, { signature, key: requestKey });

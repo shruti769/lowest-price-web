@@ -4,19 +4,14 @@ import { useShop } from '../store/ShopContext';
 // app's Orders tab). The database itself refuses orders while paused; this only warns early.
 // The status is loaded live once for the whole site (ShopContext), so checkout and the cart use the same copy.
 
-const sgTime = (iso) =>
-  new Date(iso).toLocaleTimeString('en-SG', { timeZone: 'Asia/Singapore', hour: 'numeric', minute: '2-digit' }).toLowerCase();
-
 export default function StoreStatusBanner() {
-  const { storeStatus: status, storePaused } = useShop();
-
-  if (!status || status.mode === 'OPEN') return null;
-  if (status.mode === 'PAUSED' && !storePaused) return null;
-
-  const paused = status.mode === 'PAUSED';
-  const title = paused ? 'Store is not taking new orders right now' : 'Store is busy';
-  const body = paused
-    ? status.pausedUntil ? `You can order again after ${sgTime(status.pausedUntil)}.` : 'Please check back a little later.'
+  const { storeStatus: status, storePaused, storeClosedMessage, mode } = useShop();
+  if (!status) return null;
+  const closed = status.deliveryUntil === null && mode !== 'STORE_PICKUP';
+  const paused = storePaused || closed;
+  if (!paused && status.mode !== 'BUSY') return null;
+  const title = storePaused ? 'Store paused' : closed ? 'Delivery unavailable' : 'Store is busy';
+  const body = paused ? storeClosedMessage
     : `Orders may take about ${status.busyMinutes ?? 15} minutes longer than usual.`;
 
   return (

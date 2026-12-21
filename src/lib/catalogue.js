@@ -73,6 +73,7 @@ export async function fetchSharedCatalogue(productIds) {
         category: names.get(p.category_id) ?? 'Other',
         categoryId: p.category_id,
         price: effective,
+        discountType: discount?.type,
         oldPrice: discount ? original : undefined,
         badge: discount?.flash ? 'FLASH' : discount ? 'SALE' : undefined,
         image: images[0]?.image_url || FALLBACK_IMAGE,

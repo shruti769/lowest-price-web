@@ -147,6 +147,28 @@ const STATUS_COPY = {
   REFUNDED: 'Order refunded',
 };
 
+const partStatus = { accepted: 'Assigned', picked_up: 'Out for delivery', arrived: 'Arrived', delivered: 'Delivered', cancelled: 'Cancelled' };
+
+function SplitTracking({ orderId, parts }) {
+  return (
+    <section aria-label="Split delivery" className="my-4 space-y-3">
+      <h3 className="font-bold">Two deliveries · one delivery fee</h3>
+      {parts.map(part => (
+        <article key={part.ref} className="rounded-xl border border-green-100 bg-green-50 p-4">
+          <div className="flex flex-wrap justify-between gap-2 font-bold">
+            <span>{part.ref} · {part.rider}</span>
+            <span className="text-green-800">{partStatus[part.status] ?? part.status}</span>
+          </div>
+          <ul className="mt-2 text-sm">
+            {part.items.map((item, index) => <li key={index}>{item.quantity} × {item.name}</li>)}
+          </ul>
+          {['accepted', 'picked_up', 'arrived'].includes(part.status) && <RiderLiveMap orderId={orderId} part={part.part} />}
+        </article>
+      ))}
+    </section>
+  );
+}
+
 // Rider progress, mirrored onto the order by the backend when a rider is dispatched.
 const RIDER_COPY = {
   FINDING_RIDER: '🛵 Finding a rider for your order',
@@ -193,12 +215,17 @@ function RetailDetail({ id }) {
   };
 
   const snap = order?.order_snapshot;
+  const parts = snap?.splitDeliveries;
+  const primary = parts?.find(part => part.part === 1);
   const steps = ['PENDING', 'PAID', 'COMPLETED'];
   const idx = order ? steps.indexOf(order.status) : -1;
   const cancelled = order && ['CANCELLED', 'REFUNDED'].includes(order.status);
   // Once a rider has the order the store refuses a cancel (cash on delivery), so the customer is sent to the chat.
   const riderHasOrder = ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'RIDER_ARRIVED', 'DELIVERED'].includes(snap?.deliveryStatus);
   // Cash orders stay pending until the rider hands in the cash: there is no payment to wait for or reservation to lose.
+  const cashMessage = primary?.status === 'delivered' ? 'Cash collected'
+    : primary ? `Pay ${sgd(snap.total)} in cash only to ${primary.rider} (${primary.ref})`
+      : `Please pay the rider ${sgd(snap?.total)} in cash`;
   const payRider = order?.status === 'PENDING' && riderHasOrder && isCash(snap?.paidWith ?? order.payment_method);
   const payment = paymentLabel(snap, ['PAID', 'COMPLETED', 'REFUNDED'].includes(order?.status));
 
@@ -211,7 +238,7 @@ function RetailDetail({ id }) {
       {!order ? <p className="mt-8 flex items-center gap-2 text-muted"><Loader2 className="animate-spin" size={18} /> Loading…</p> : (
         <>
           <div className="card mt-6 p-6">
-            <p className={`text-xl font-extrabold ${cancelled ? 'text-[#b91c1c]' : ''}`}>{payRider ? `Please pay the rider ${sgd(snap.total)} in cash` : STATUS_COPY[order.status] ?? order.status}</p>
+            <p className={`text-xl font-extrabold ${cancelled ? 'text-[#b91c1c]' : ''}`}>{payRider ? cashMessage : STATUS_COPY[order.status] ?? order.status}</p>
             {!cancelled && (
               <div className="mt-6 flex items-center">
                 {['Placed', 'Confirmed', 'Completed'].map((label, i) => (
@@ -226,12 +253,13 @@ function RetailDetail({ id }) {
               </div>
             )}
             {cancelled && <XCircle className="mt-4 text-[#b91c1c]" size={32} />}
-            {!cancelled && RIDER_COPY[snap?.deliveryStatus] && (
+            {!cancelled && !!parts?.length && <SplitTracking orderId={id} parts={parts} />}
+            {!parts?.length && !cancelled && RIDER_COPY[snap?.deliveryStatus] && (
               <p className="mt-6 rounded-xl bg-brand-soft px-4 py-3 text-sm font-bold text-brand-dark">
                 {RIDER_COPY[snap.deliveryStatus]}{snap.riderName && snap.deliveryStatus !== 'FINDING_RIDER' ? ` · ${snap.riderName}` : ''}
               </p>
             )}
-            {!cancelled && ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'RIDER_ARRIVED'].includes(snap?.deliveryStatus) && <RiderLiveMap orderId={id} />}
+            {!parts?.length && !cancelled && ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'RIDER_ARRIVED'].includes(snap?.deliveryStatus) && <RiderLiveMap orderId={id} />}
             {snap?.deliveryStatus === 'DELIVERED' && <DeliveryPhoto key={id} orderId={id} />}
             {snap?.deliveryStatus === 'DELIVERED' && <RateRider orderId={id} />}
             {snap?.deliverySlot && <p className="mt-6 text-sm"><b>Delivery:</b> {snap.deliverySlot} SGT</p>}

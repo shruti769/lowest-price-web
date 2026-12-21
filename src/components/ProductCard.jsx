@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Heart, Plus, Star } from 'lucide-react';
 import { useShop } from '../store/ShopContext';
 import { peekRating, requestRating, subscribeRating } from '../lib/reviewSummaries';
-import { discountPercent, sgd } from '../lib/format';
+import { discountLabel, sgd } from '../lib/format';
 
 // Ratings are loaded in batches for all cards on screen (see lib/reviewSummaries.js).
 function useRating(id) {
@@ -64,7 +64,7 @@ export function QuantityControl({ product, size = 'md' }) {
 export default function ProductCard({ product, className = '' }) {
   const { isWishlisted, toggleWishlist, quantityOf, addToCart, mode } = useShop();
   const rating = useRating(product.id);
-  const pct = discountPercent(product);
+  const discount = discountLabel(product);
   const saved = isWishlisted(product.id);
   const [imgFailed, setImgFailed] = useState(false);
   const { soldOut, canAdd } = cartState(product, quantityOf(product.id), mode);
@@ -72,9 +72,9 @@ export default function ProductCard({ product, className = '' }) {
 
   return (
     <Link to={`/product/${product.id}`} className={`group relative flex flex-col rounded-xl border border-[#e8e8e8] bg-white p-3 shadow-[0_0_10px_rgba(0,0,0,0.04)] transition hover:shadow-[0_4px_16px_rgba(0,0,0,0.1)] ${className}`}>
-      {pct > 0 && (
+      {!!discount && (
         <span className="absolute left-3 top-0 z-10 rounded-b-md bg-blue px-1.5 pb-1 pt-0.5 text-center text-[9px] font-extrabold leading-tight text-white">
-          {pct}%<br />OFF
+          {discount}<br />OFF
         </span>
       )}
       <button
@@ -116,7 +116,7 @@ export default function ProductCard({ product, className = '' }) {
       <div className="mt-auto flex min-h-[44px] flex-wrap items-end justify-between gap-x-1 gap-y-2 pt-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-tight">
           <span className="rounded-lg border border-[#91c9ef] bg-[#d9efff] px-1.5 py-0.5 text-[13px] font-extrabold text-[#104675] shadow-[2px_2px_0_#91c9ef]">{sgd(product.price)}</span>
-          {pct > 0 && <span className="text-[11px] text-[#999] line-through">{sgd(product.oldPrice)}</span>}
+          {!!discount && <span className="text-[11px] text-[#999] line-through">{sgd(product.oldPrice)}</span>}
         </div>
         {!canAdd && <QuantityControl product={product} />}
       </div>
