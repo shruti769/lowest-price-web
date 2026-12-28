@@ -1,6 +1,6 @@
 export const sgd = (n) => `S$${Number(n || 0).toFixed(2)}`;
 export const BCRS_DEPOSIT = 0.1;
-export const bcrsLabel = (p) => (p.bcrsContainerCount ? `Excl. ${sgd(BCRS_DEPOSIT)} BCRS Deposit` : '');
+export const bcrsLabel = (p) => (p.bcrsContainerCount ? `Excl. ${sgd(BCRS_DEPOSIT * p.bcrsContainerCount)} BCRS Deposit` : '');
 export const discountPercent = (p) => (p.oldPrice && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0);
 export const discountLabel = (p) => {
   if (!(p.oldPrice > p.price)) return '';

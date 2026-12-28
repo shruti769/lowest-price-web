@@ -244,7 +244,7 @@ export function OffersPage() {
         {vouchers.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {vouchers.map((v) => {
-              const state = voucherEligibility(v, totals.subtotal);
+              const state = voucherEligibility(v, totals.afterBundles);
               const applied = voucherCode === v.code;
               return (
                 <div key={v.code} className="relative flex overflow-hidden rounded-2xl border border-line">

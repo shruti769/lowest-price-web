@@ -15,13 +15,16 @@ export function SectionHeader({ eyebrow, title, subtitle, to, linkLabel = 'see a
   );
 }
 
-export function ProductShelf({ products, ...header }) {
+export function ProductShelf({ products, bannerUrl, bannerTo, ...header }) {
   const ref = useRef(null);
   const scroll = (dir) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
   if (!products.length) return null;
   return (
     <section>
       <SectionHeader {...header} />
+      {bannerUrl && <Link to={bannerTo} className="block" aria-label={`View products for ${header.title}`}><img key={bannerUrl} src={bannerUrl} alt={header.title} loading="lazy"
+        className="mb-4 max-h-[430px] w-full rounded-2xl object-contain"
+        onError={event => { event.currentTarget.hidden = true; }} /></Link>}
       <div className="group/shelf relative">
         <div ref={ref} className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
           {products.map((p) => <ProductCard key={p.id} product={p} className="w-[150px] shrink-0 snap-start md:w-[180px]" />)}

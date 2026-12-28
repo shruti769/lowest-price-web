@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase } from '../lib/supabase';
 import { fetchActiveVouchers, fetchHomepageSections, fetchSharedCatalogue, fetchStorefrontContent, voucherEligibility } from '../lib/catalogue';
 import { fetchLoyaltyWallet, fetchWishlistIds, profileFromUser, saveProfileDetails, setWishlisted, contactPhone } from '../lib/account';
-import { BCRS_DEPOSIT, readJSON, writeJSON } from '../lib/format';
+import { cartTotals } from '../lib/cartTotals';
+import { readJSON, writeJSON } from '../lib/format';
 import { sanitizeAddresses } from '../lib/addressBook';
 import { useCartSync } from '../lib/cartSync';
 import { useCartQuote } from '../lib/useCartQuote';
@@ -22,16 +23,7 @@ const removeKey = (key) => { try { localStorage.removeItem(key); } catch { /* st
 const store = (key, value, empty) => (value === empty ? removeKey(key) : writeJSON(key, value));
 const DEFAULT_SETTINGS = { deliveryFee: 3.99, platformFee: 1, minimumOrder: 15, smallOrderFee: 3.51, smallOrderFeeEnabled: true, storeIsOpen: true, searchSuggestions: [], termsText: '', privacyText: '' };
 
-export function cartTotals(items, pickup, settings) {
-  const itemCount = items.reduce((n, i) => n + i.quantity, 0);
-  const subtotal = items.reduce((n, i) => n + i.price * i.quantity, 0);
-  const bcrsDeposit = items.reduce((n, i) => n + (i.bcrsContainerCount ? BCRS_DEPOSIT : 0) * i.quantity, 0);
-  const free = pickup || subtotal <= 0;
-  const deliveryFee = free ? 0 : settings.deliveryFee;
-  const platformFee = free ? 0 : settings.platformFee;
-  const smallOrderFee = !free && settings.smallOrderFeeEnabled && subtotal < settings.minimumOrder ? settings.smallOrderFee : 0;
-  return { itemCount, subtotal, bcrsDeposit, deliveryFee, platformFee, smallOrderFee, total: subtotal + bcrsDeposit + deliveryFee + platformFee + smallOrderFee };
-}
+
 
 export function ShopProvider({ children }) {
   // ---- auth ----
@@ -82,25 +74,30 @@ export function ShopProvider({ children }) {
   // ---- catalogue + storefront (live: polling + realtime like the app) ----
   const [catalogue, setCatalogue] = useState({ categories: [], products: [] });
   const [sections, setSections] = useState([]);
+  const [storefrontReady, setStorefrontReady] = useState(false);
   const [storefront, setStorefront] = useState({ settings: DEFAULT_SETTINGS, banners: [], announcements: [] });
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const catalogueRequest = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++catalogueRequest.current;
     try {
       const [cat, secs] = await Promise.all([fetchSharedCatalogue(), fetchHomepageSections()]);
+      if (request !== catalogueRequest.current) return;
       setCatalogue(cat);
       const byId = new Map(cat.products.map((p) => [p.id, p]));
       setSections(secs.map((s) => ({ ...s, products: s.product_ids.map((id) => byId.get(id)).filter(Boolean) })).filter((s) => s.products.length));
       setError('');
     } catch (e) {
+      if (request !== catalogueRequest.current) return;
       setError(e?.message || 'Could not load products. Please try again.');
     } finally {
-      setLoading(false);
+      if (request === catalogueRequest.current) setLoading(false);
     }
-    fetchStorefrontContent().then(setStorefront).catch((e) => console.warn('storefront', e));
-    fetchActiveVouchers().then(setVouchers).catch((e) => console.warn('vouchers', e));
+    fetchStorefrontContent().then(setStorefront).catch((e) => console.warn('storefront', e)).finally(() => setStorefrontReady(true));
+    fetchActiveVouchers().then(rows => { if (request === catalogueRequest.current) setVouchers(rows); }).catch((e) => console.warn('vouchers', e));
   }, []);
 
   // Notifications, fees and terms change in the admin app: reload them live, like the app does.
@@ -125,7 +122,7 @@ export function ShopProvider({ children }) {
     const onVis = () => document.visibilityState === 'visible' && refresh();
     document.addEventListener('visibilitychange', onVis);
     return () => { clearTimeout(first); clearInterval(timer); clearTimeout(t); supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onVis); };
-  }, [refresh]);
+  }, [refresh, sessionUserId]);
 
   const productById = useMemo(() => new Map(catalogue.products.map((p) => [p.id, p])), [catalogue.products]);
 
@@ -138,7 +135,7 @@ export function ShopProvider({ children }) {
   }, []);
   useEffect(() => {
     const first = setTimeout(loadStoreStatus, 0);
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') loadStoreStatus(); }, 60000);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') loadStoreStatus(); }, 15000);
     const onVis = () => document.visibilityState === 'visible' && loadStoreStatus();
     document.addEventListener('visibilitychange', onVis);
     const channel = supabase.channel(`web-store-status:${Math.random().toString(36).slice(2)}`)
@@ -165,7 +162,9 @@ export function ShopProvider({ children }) {
 
   // ---- cart ----
   const [cart, setCart] = useState(() => readJSON(KEYS.cart, []));
-  const [mode, setMode] = useState(() => readJSON(KEYS.mode, 'ONLINE_DELIVERY'));
+  const [preferredMode, setMode] = useState(() => readJSON(KEYS.mode, 'ONLINE_DELIVERY'));
+  const deliveryOff = storeStatus?.deliveryEnabled === false;
+  const mode = deliveryOff ? 'STORE_PICKUP' : preferredMode;
   // A saved pickup time that has already passed is dropped, so checkout asks for a new one up front.
   const [pickupSelection, setPickupSelection] = useState(() => {
     const saved = readJSON(KEYS.pickup, null);
@@ -222,11 +221,12 @@ export function ShopProvider({ children }) {
   }, [modeConflicts, notify]);
   // Switching delivery/pickup warns straight away when items in the cart can't come along.
   const changeMode = useCallback((next) => {
+    if (deliveryOff && next === 'ONLINE_DELIVERY') return notify('Delivery is temporarily unavailable. Pickup only.');
     setMode(next);
     if (next === mode) return;
     const bad = unavailableForMode(next, liveCart);
     if (bad.length) notify(`${bad.length} item${bad.length === 1 ? '' : 's'} in your cart ${bad.length === 1 ? 'is' : 'are'} not available for ${next === 'STORE_PICKUP' ? 'store pickup' : 'delivery'}`);
-  }, [mode, liveCart, unavailableForMode, notify]);
+  }, [mode, liveCart, unavailableForMode, notify, deliveryOff]);
   const clearCart = useCallback(() => setCart([]), []);
   // Signed in: the cart follows the account, so it is the same in the mobile app.
   useCartSync(user?.id ?? null, cart, setCart, productById);
@@ -366,19 +366,19 @@ export function ShopProvider({ children }) {
   const storeAccepting = settings.storeIsOpen && !storePaused && !deliveryClosed;
   const storeClosedMessage = !settings.storeIsOpen ? 'Store is currently closed. Orders are paused, please try again later.'
     : message;
-  const totals = useMemo(() => cartTotals(liveCart, mode === 'STORE_PICKUP', settings), [liveCart, mode, settings]);
+  const totals = useMemo(() => cartTotals(liveCart, mode === 'STORE_PICKUP', settings, catalogue.campaigns), [liveCart, mode, settings, catalogue.campaigns]);
 
-  // Signed in: the store's total for this cart, including bundle offers (only the server knows those).
-  const eligibleVoucher = vouchers.find((v) => v.code === voucherCode && voucherEligibility(v, totals.subtotal).eligible);
-  const cartQuote = useCartQuote(userId, liveCart, mode === 'STORE_PICKUP', eligibleVoucher?.code ?? '', (settings.storeIsOpen || mode === 'STORE_PICKUP') && !modeConflicts.length);
+  // Signed in: the store's total for this cart, including bundle offers.
+  const eligibleVoucher = vouchers.find((v) => v.code === voucherCode && voucherEligibility(v, totals.afterBundles).eligible);
+  const cartQuote = useCartQuote(userId, liveCart, mode === 'STORE_PICKUP', eligibleVoucher?.code ?? '', (settings.storeIsOpen || mode === 'STORE_PICKUP') && !modeConflicts.length, catalogue.campaigns);
   // Items after bundle offers (cart button).
-  const basketTotal = cartQuote ? Number(cartQuote.subtotal) - Number(cartQuote.bundleDiscount ?? 0) : totals.subtotal;
+  const basketTotal = cartQuote ? Number(cartQuote.subtotal) - Number(cartQuote.bundleDiscount ?? 0) : totals.afterBundles;
   const storeChat = useStoreChat(userId);
 
   const value = {
     session, user, authReady, signOut,
     catalogue, sections, productById, loading, error, refresh,
-    settings, storeStatus, storePaused, storeAccepting, storeClosedMessage, banners: storefront.banners, announcements: storefront.announcements, vouchers, setVouchers,
+    settings, deliveryOff, storeStatus, storePaused, storeAccepting, storeClosedMessage, storefrontReady, banners: storefront.banners, announcements: storefront.announcements, vouchers, setVouchers,
     cart: liveCart, totals, cartQuote, basketTotal, addToCart, updateQuantity, removeFromCart, clearCart, quantityOf,
     mode, setMode: changeMode, modeConflicts, removeModeConflicts, pickupSelection, setPickupSelection, voucherCode, setVoucherCode,
     wishlist, isWishlisted, toggleWishlist,

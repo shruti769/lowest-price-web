@@ -7,7 +7,7 @@ import { useShop } from '../store/ShopContext';
 export default function StoreStatusBanner() {
   const { storeStatus: status, storePaused, storeClosedMessage, mode } = useShop();
   if (!status) return null;
-  const closed = status.deliveryUntil === null && mode !== 'STORE_PICKUP';
+  const closed = status.deliveryEnabled === false || (status.deliveryUntil === null && mode !== 'STORE_PICKUP');
   const paused = storePaused || closed;
   if (!paused && status.mode !== 'BUSY') return null;
   const title = storePaused ? 'Store paused' : closed ? 'Delivery unavailable' : 'Store is busy';

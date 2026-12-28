@@ -74,7 +74,7 @@ export function useCartSync(userId, cart, setCart, productById) {
     const channel = supabase.channel(`web-cart:${userId}:${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'customer_carts', filter: `user_id=eq.${userId}` },
         (payload) => s.remoteChanged(Array.isArray(payload.new?.items) ? normalizeLines(payload.new.items) : null))
-      .subscribe();
+      .subscribe(status => { if (status === 'SUBSCRIBED') void s.wake(); });
     return () => {
       s.stop();
       syncer.current = null;

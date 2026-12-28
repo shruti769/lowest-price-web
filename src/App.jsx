@@ -5,7 +5,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ShopProvider } from './store/ShopContext';
 import Layout from './components/Layout';
 import Home from './pages/Home';
-import { AllCategories, CategoryPage, CollectionPage, SearchPage } from './pages/Browse';
+import { AllCategories, CategoryPage, CampaignPage, CollectionPage, SearchPage } from './pages/Browse';
 import Product from './pages/Product';
 import Cart from './pages/Cart';
 import Login from './pages/Login';
@@ -42,6 +42,7 @@ function AppRoutes() {
           <Route index element={<Home />} />
           <Route path="categories" element={<AllCategories />} />
           <Route path="category/:id" element={<CategoryPage />} />
+          <Route path="campaign/:id" element={<CampaignPage />} />
           <Route path="collection/:id" element={<CollectionPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="product/:id" element={<Product />} />

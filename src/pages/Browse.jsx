@@ -1,3 +1,4 @@
+import { BannerArtwork } from '../components/BannerCarousel';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight, PackageSearch, SlidersHorizontal } from 'lucide-react';
@@ -138,6 +139,45 @@ export function SearchPage() {
 }
 
 // "See all" for an admin-curated homepage section (same RPC the app pages through).
+export function CampaignPage() {
+  const { id } = useParams();
+  const { banners, productById, loading, storefrontReady, error } = useShop();
+  const banner = banners.find(b => b.id === id && b.productIds?.length);
+  const products = (banner?.productIds ?? []).map(pid => productById.get(pid)).filter(Boolean);
+  const [list, controls] = useSorted(products);
+  useDocumentTitle(banner?.title ?? 'Promotion');
+  if (loading || !storefrontReady) return <Skeleton />;
+  if (!banner) return <Empty title="Promotion unavailable" text="This promotion is no longer available." />;
+  return (
+    <div className="mx-auto max-w-[1280px] px-4 py-6">
+      <Crumbs items={[{ label: banner.title }]} />
+      <BannerArtwork key={banner.image} banner={banner} first />
+      <div className="my-5 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-xl font-extrabold">{banner.title}</h1>
+        {controls}
+      </div>
+      {error ? <p role="alert">{error}</p> : list.length ? <ProductGrid products={list} /> :
+        <Empty title="No products available" text="Check back later or adjust your filters." />}
+    </div>
+  );
+}
+
+async function readCollection(id) {
+  const ids = [];
+  let section;
+  while (true) {
+    const { data, error } = await supabase.rpc('get_homepage_sections_with_banners', {
+      p_section_id: id, p_offset: ids.length, p_limit: 100,
+    });
+    if (error || !data?.length) return { id, section: null, error: error && error.code !== '22P02' ? error.message : '' };
+    section = data[0];
+    const page = section.product_ids ?? [];
+    ids.push(...page);
+    if (!page.length || ids.length >= Number(section.total_products)) break;
+  }
+  return { id, section: { ...section, product_ids: [...new Set(ids)] } };
+}
+
 export function CollectionPage() {
   const { id } = useParams();
   const { productById, loading } = useShop();
@@ -148,11 +188,8 @@ export function CollectionPage() {
   useDocumentTitle(section?.title ?? (missing ? 'Collection not found' : 'Collection'), { noindex: missing });
   useEffect(() => {
     let alive = true;
-    supabase.rpc('get_homepage_sections', { p_section_id: id, p_offset: 0, p_limit: 100 }).then(({ data, error: e }) => {
-      if (!alive) return;
-      // 22P02: the id in the link is not a valid id.
-      setResult({ id, section: data?.[0] ?? null, error: e && e.code !== '22P02' ? e.message : '' });
-    });
+    readCollection(id).then(value => { if (alive) setResult(value); })
+      .catch(e => { if (alive) setResult({ id, error: e.message }); });
     return () => { alive = false; };
   }, [id]);
   const products = (section?.product_ids ?? []).map((pid) => productById.get(pid)).filter(Boolean);
@@ -169,6 +206,9 @@ export function CollectionPage() {
         </div>
         {controls}
       </div>
+      {section?.banner_url && <img key={section.banner_url} src={section.banner_url} alt={section.title}
+        className="mb-5 max-h-[430px] w-full rounded-2xl object-contain"
+        onError={event => { event.currentTarget.hidden = true; }} />}
       {error ? <p className="text-[#b91c1c]">{error}</p> : !section || loading ? <Skeleton /> : list.length ? <ProductGrid products={list} /> : <Empty title="Nothing here right now" text="This collection is empty." />}
     </div>
   );

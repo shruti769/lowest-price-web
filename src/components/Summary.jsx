@@ -23,9 +23,9 @@ export default function Summary({ totals: local0, pickup, voucher, quote, tip = 
     platformFee: Number(quote.platformFee ?? local0.platformFee),
   } : local0;
   const deliveryFee = pickup ? 0 : quote?.deliveryFee ?? deliveryFeeOverride ?? totals.deliveryFee;
-  const vDiscount = quote ? quote.voucherDiscount : voucherDiscount(voucher, totals.subtotal);
+  const vDiscount = quote ? quote.voucherDiscount : voucherDiscount(voucher, totals.afterBundles);
   const lDiscount = quote?.loyaltyDiscount ?? 0;
-  const bDiscount = quote?.bundleDiscount ?? 0;
+  const bDiscount = quote ? Number(quote.bundleDiscount ?? 0) : totals.bundleDiscount ?? 0;
   // Complimentary item the server adds when the order meets a free-gift promotion's minimum spend.
   const gift = quote?.freeItem;
   const local = Math.max(0, totals.subtotal + totals.smallOrderFee + totals.platformFee + deliveryFee - vDiscount - lDiscount - bDiscount) + totals.bcrsDeposit + (pickup ? 0 : tip);

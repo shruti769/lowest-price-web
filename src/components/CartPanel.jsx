@@ -27,7 +27,7 @@ export function ModeConflictNotice({ className = '' }) {
 
 // Quick-commerce style cart: grey canvas, white cards, sticky green proceed bar.
 export default function CartPanel({ onClose }) {
-  const { cart, totals, cartQuote, basketTotal, mode, setMode, settings, vouchers, voucherCode, user, pickupSelection, catalogue, storeAccepting, modeConflicts } = useShop();
+  const { deliveryOff, cart, totals, cartQuote, basketTotal, mode, setMode, settings, vouchers, voucherCode, user, pickupSelection, catalogue, storeAccepting, modeConflicts } = useShop();
   // One shuffle order per visit: catalogue refreshes (every 30s, live updates) don't reorder the row.
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const shuffled = useMemo(() => shuffledProducts(catalogue.products, seededRandom(seed)), [catalogue.products, seed]);
@@ -35,7 +35,7 @@ export default function CartPanel({ onClose }) {
   const navigate = useNavigate();
   const pickup = mode === 'STORE_PICKUP';
   const voucher = vouchers.find((v) => v.code === voucherCode);
-  const eligibleVoucher = voucher && voucherEligibility(voucher, totals.subtotal).eligible ? voucher : undefined;
+  const eligibleVoucher = voucher && voucherEligibility(voucher, totals.afterBundles).eligible ? voucher : undefined;
   const saved = cart.reduce((n, l) => n + (l.oldPrice ? (l.oldPrice - l.price) * l.quantity : 0), 0);
   const location = useLocation();
   const go = (to, state) => { onClose?.(); navigate(to, { state }); };
@@ -73,7 +73,7 @@ export default function CartPanel({ onClose }) {
                   <p className="font-extrabold">{pickup ? (pickupSelection ? `Pickup at ${pickupSelection.hubName}` : 'Store pickup') : 'Home delivery'}</p>
                   <p className="text-xs text-muted">Shipment of {totals.itemCount} item{totals.itemCount === 1 ? '' : 's'}</p>
                 </div>
-                <button onClick={() => setMode(pickup ? 'ONLINE_DELIVERY' : 'STORE_PICKUP')} className="text-xs font-bold text-brand">{pickup ? 'Get delivery' : 'Pick up instead'}</button>
+                <button hidden={deliveryOff} onClick={() => setMode(pickup ? 'ONLINE_DELIVERY' : 'STORE_PICKUP')} className="text-xs font-bold text-brand">{pickup ? 'Get delivery' : 'Pick up instead'}</button>
               </div>
               <div className="mt-4 space-y-4">
                 {cart.map((item) => (
@@ -125,8 +125,9 @@ export default function CartPanel({ onClose }) {
             </div>
           </div>
           <div className="bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+            {!user && pickup && <p className="mb-2 text-sm text-muted">Sign in to reserve your pickup and choose PayNow QR or payment at the store.</p>}
             <button disabled={storeBlocked || modeConflicts.length > 0} onClick={() => (user ? go('/checkout') : go('/login?next=/checkout', { background: location }))} className="flex w-full items-center justify-between rounded-xl bg-brand px-4 py-3 text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50">
-              <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(cartQuote?.total ?? totals.total - voucherDiscount(eligibleVoucher, totals.subtotal))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Estimated total</span></span>
+              <span className="text-left leading-tight"><span className="block font-extrabold">{sgd(cartQuote?.total ?? totals.total - voucherDiscount(eligibleVoucher, totals.afterBundles))}</span><span className="text-[11px] font-semibold uppercase opacity-80">Estimated total</span></span>
               <span className="flex items-center gap-1 font-extrabold">{storeBlocked ? (!settings.storeIsOpen ? 'Store closed' : 'Orders paused') : modeConflicts.length ? 'Remove unavailable items' : user ? 'Proceed' : 'Login to Proceed'} <ChevronRight size={20} /></span>
             </button>
             <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-muted"><Bike size={12} /> Estimated total · final total at checkout</p>
