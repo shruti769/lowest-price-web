@@ -5,7 +5,7 @@ import { useShop } from '../store/ShopContext';
 import { supabase } from '../lib/supabase';
 import { QuantityControl } from '../components/ProductCard';
 import { ProductShelf } from '../components/Shelves';
-import { bcrsLabel, discountPercent, sgd } from '../lib/format';
+import { bcrsLabel, discountLabel, sgd } from '../lib/format';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 function useReviews(productId) {
@@ -101,7 +101,7 @@ export default function Product() {
   }
 
   const images = product.images?.length ? [...new Set(product.images)] : [product.image];
-  const pct = discountPercent(product);
+  const discount = discountLabel(product);
   const saved = isWishlisted(product.id);
   const info = [
     { title: 'Description', body: product.description },
@@ -155,7 +155,7 @@ export default function Product() {
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <span className="text-3xl font-extrabold">{sgd(product.price)}</span>
-            {pct > 0 && <><span className="text-lg text-[#999]">MRP <span className="line-through">{sgd(product.oldPrice)}</span></span><span className="rounded-md bg-blue px-2 py-1 text-xs font-extrabold text-white">{pct}% OFF</span></>}
+            {!!discount && <><span className="text-lg text-[#999]">MRP <span className="line-through">{sgd(product.oldPrice)}</span></span><span className="rounded-md bg-blue px-2 py-1 text-xs font-extrabold text-white">{discount} OFF</span></>}
           </div>
           {/* Every bundle offer for this product, one per line (same text as the app's product page). */}
           {product.bundleLabel && !product.wholesale && <p className="mt-3 whitespace-pre-line rounded-[10px] bg-[#99FFFF] p-2.5 text-sm font-bold text-[#07364A]">{product.bundleLabel}</p>}

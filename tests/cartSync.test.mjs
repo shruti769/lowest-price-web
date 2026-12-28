@@ -153,3 +153,14 @@ test('products no longer sold are dropped from both sides', async (t) => {
   assert.deepEqual(env.local, [line('a', 1)]);
   assert.deepEqual(env.remote, [line('a', 1)]);
 });
+
+test('an update during the first account read is picked up without leaving the page', async t => {
+  const { env, syncer, tick } = setup(t, { remote: [line('a', 1)] });
+  const first = syncer.pull();
+  syncer.remoteChanged([line('a', 3)]);
+  await first;
+  env.remote = [line('a', 3)];
+  await tick(900);
+  assert.deepEqual(env.local, env.remote);
+  syncer.stop();
+});

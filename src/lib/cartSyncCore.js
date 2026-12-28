@@ -79,7 +79,7 @@ export function createCartSyncer({ load, save, isSignedIn, readSynced, writeSync
       if (stopped) return;
       const local = getCart();
       // Changed here while the account's cart was loading: save that change first.
-      if (pulled && !sameLines(local, synced)) { missedPull = true; scheduleIfIdle(); return; }
+      if (pulled && synced && !sameLines(local, synced)) { missedPull = true; scheduleIfIdle(); return; }
       const next = resolveCart(local, remote, pulled ? synced : readSynced()).filter((l) => isKnown(l.id));
       if (!sameLines(local, next)) setCart(next);
       if (remote === null || !sameLines(remote, next)) { pushing = next; await save(next); }
@@ -129,7 +129,10 @@ export function createCartSyncer({ load, save, isSignedIn, readSynced, writeSync
     cartChanged() { if (!stopped && pulled && changed()) schedule(delay); },
     /** Realtime: the account's cart changed (items: normalized lines, or null when unknown). */
     remoteChanged(items) {
-      if (stopped || !pulled || isEcho(items, pushing, synced)) return;
+      if (stopped || isEcho(items, pushing, synced)) return;
+      // A notification can arrive after a read started but before its response.
+      if (pulling) { missedPull = true; return; }
+      if (!pulled) return;
       clearTimeout(remoteTimer);
       remoteTimer = setTimeout(pull, 300);
     },

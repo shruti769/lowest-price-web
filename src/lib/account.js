@@ -64,14 +64,14 @@ export function profileFromUser(user) {
   if (!fullName) return null;
   return {
     fullName,
-    email: m.contact_email || '',
+    email: m.contact_email || user?.email || '',
     dateOfBirth: m.date_of_birth || '',
     gender: m.gender || '',
     marketingOptIn: Boolean(m.marketing_opt_in),
   };
 }
 
-export const isProfileComplete = (p) => Boolean(p?.fullName && p?.email && p?.dateOfBirth);
+export const isProfileComplete = (p) => Boolean(p?.fullName && p?.email && p?.dateOfBirth && p?.phoneNumber);
 
 export async function saveProfileDetails({ fullName, email, dateOfBirth, gender, marketingOptIn, phoneNumber }) {
   const { data, error } = await supabase.auth.updateUser({

@@ -76,7 +76,7 @@ export function AccountPage() {
             ['/offers', Tag, 'Offers & vouchers', 'Codes and deals available now'],
             ['/help', Headphones, 'Help & support', storeChat.message ? 'The store sent you a message' : 'FAQs and chat with our team'],
             ['/terms', FileText, 'Terms & conditions', 'Delivery areas, fees and policies'],
-            ['/delete-account', Trash2, 'Delete account', 'Request permanent deletion of your account and data'],
+            ['/delete-account', Trash2, 'Delete account', 'Permanently delete your account and order history'],
           ].map(([to, Icon, title, sub]) => (
             <Link key={to} to={to} className="flex items-center gap-4 p-5 transition hover:bg-[#fafafa]">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft"><Icon size={20} className="text-brand" /></span>
@@ -244,7 +244,7 @@ export function OffersPage() {
         {vouchers.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {vouchers.map((v) => {
-              const state = voucherEligibility(v, totals.subtotal);
+              const state = voucherEligibility(v, totals.afterBundles);
               const applied = voucherCode === v.code;
               return (
                 <div key={v.code} className="relative flex overflow-hidden rounded-2xl border border-line">

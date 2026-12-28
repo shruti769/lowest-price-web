@@ -22,7 +22,7 @@ function useClickOutside(ref, onOut) {
 }
 
 function DeliveryPicker() {
-  const { mode, setMode, settings, pickupSelection } = useShop();
+  const { deliveryOff, mode, setMode, settings, pickupSelection } = useShop();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useClickOutside(ref, () => setOpen(false));
@@ -44,7 +44,7 @@ function DeliveryPicker() {
           {[['ONLINE_DELIVERY', Truck, 'Online delivery', 'Choose an express or scheduled slot at checkout'], ['STORE_PICKUP', Store, 'Store pickup', 'No delivery fee · collect from the store']].map(([k, Icon, t, s]) => {
             const on = mode === k;
             return (
-              <button key={k} onClick={() => { setMode(k); setOpen(false); }} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition ${on ? 'border-brand/40 bg-brand-soft' : 'border-transparent hover:bg-[#f7f7f7]'}`}>
+              <button key={k} disabled={deliveryOff && k === "ONLINE_DELIVERY"} onClick={() => { setMode(k); setOpen(false); }} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition ${on ? 'border-brand/40 bg-brand-soft' : 'border-transparent hover:bg-[#f7f7f7]'}`}>
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${on ? 'bg-brand text-white' : 'bg-[#f1f1f1] text-[#666]'}`}><Icon size={19} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-extrabold leading-tight text-ink">{t}</span>

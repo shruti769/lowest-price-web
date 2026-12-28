@@ -11,12 +11,12 @@ export function VoucherBox() {
   const [input, setInput] = useState('');
   const [open, setOpen] = useState(false);
   const applied = vouchers.find((v) => v.code === voucherCode);
-  const state = applied ? voucherEligibility(applied, totals.subtotal) : null;
+  const state = applied ? voucherEligibility(applied, totals.afterBundles) : null;
   const apply = (code) => {
     const clean = code.trim().toUpperCase();
     const v = vouchers.find((x) => x.code === clean);
     if (!v) return notify('Voucher is no longer available.');
-    const s = voucherEligibility(v, totals.subtotal);
+    const s = voucherEligibility(v, totals.afterBundles);
     if (!s.eligible) return notify(s.label);
     setVoucherCode(clean); setInput(''); setOpen(false); notify(`${clean} applied`);
   };
@@ -43,7 +43,7 @@ export function VoucherBox() {
       {open && (
         <div className="mt-3 space-y-2">
           {vouchers.map((v) => {
-            const s = voucherEligibility(v, totals.subtotal);
+            const s = voucherEligibility(v, totals.afterBundles);
             return (
               <div key={v.code} className="flex items-center gap-3 rounded-xl border border-line p-3">
                 <div className="flex-1">

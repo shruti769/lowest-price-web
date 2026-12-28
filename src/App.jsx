@@ -5,7 +5,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ShopProvider } from './store/ShopContext';
 import Layout from './components/Layout';
 import Home from './pages/Home';
-import { AllCategories, CategoryPage, CollectionPage, SearchPage } from './pages/Browse';
+import { AllCategories, CategoryPage, CampaignPage, CollectionPage, SearchPage } from './pages/Browse';
 import Product from './pages/Product';
 import Cart from './pages/Cart';
 import Login from './pages/Login';
@@ -27,6 +27,7 @@ const WishlistPage = named(loadAccount, 'WishlistPage');
 const TermsPage = lazy(() => import('./pages/Terms'));
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount'));
 const PrivacyPage = lazy(() => import('./pages/Privacy'));
+const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 const HelpPage = lazy(() => import('./pages/Help'));
 const WholesalePage = lazy(() => import('./pages/Wholesale'));
 
@@ -42,12 +43,14 @@ function AppRoutes() {
           <Route index element={<Home />} />
           <Route path="categories" element={<AllCategories />} />
           <Route path="category/:id" element={<CategoryPage />} />
+          <Route path="campaign/:id" element={<CampaignPage />} />
           <Route path="collection/:id" element={<CollectionPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="product/:id" element={<Product />} />
           <Route path="cart" element={<Cart />} />
           <Route path="checkout" element={<Checkout />} />
           <Route path="login" element={<Home />} />
+          <Route path="auth/callback" element={<AuthCallback />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="orders/:id" element={<OrderDetail />} />
           <Route path="orders/wholesale/:id" element={<WholesaleOrderDetail />} />

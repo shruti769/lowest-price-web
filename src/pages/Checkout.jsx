@@ -1,3 +1,4 @@
+import { useDeliveryArea } from '../lib/useDeliveryArea';
 import {useLiveEnabled} from '../lib/useLiveEnabled';
 import LivePayment from '../components/LivePayment';
 import PayNowPayment from '../components/PayNowPayment';
@@ -67,9 +68,10 @@ function Success({ order }) {
 export default function Checkout() {
   const liveEnabled=useLiveEnabled();
   useDocumentTitle('Checkout');
-  const { storeAccepting, storePaused, storeClosedMessage, modeConflicts, user, authReady, cart, totals, mode, setMode, pickupSelection, setPickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
+  const { deliveryOff, storeAccepting, storePaused, storeClosedMessage, modeConflicts, user, authReady, cart, totals, catalogue, mode, setMode, pickupSelection, setPickupSelection, vouchers, setVouchers, voucherCode, setVoucherCode, wallet, refreshWallet, clearCart, notify } = useShop();
   const pickup = mode === 'STORE_PICKUP';
-  const [step, setStep] = useState(0);
+  const [reviewMode, setReviewMode] = useState(null);
+  const step = reviewMode === mode ? 1 : 0;
   const [details, setDetails] = useState(readDeliveryDetails);
   useEffect(() => { writeJSON(DETAILS_KEY, details); }, [details]);
   const [slot, setSlot] = useState(null);
@@ -87,8 +89,8 @@ export default function Checkout() {
   const storeBlocked = pickup ? !!(storePaused && pickupSelection?.asap) : !storeAccepting;
   const storeBlockedMessage = pickup ? 'The store is not taking ASAP pickups right now. Choose a later pickup time.' : storeClosedMessage;
   const [chosenPayment, setPayment] = useState('PayNow QR');
-  // Store pickup is paid at the store (cash or PayNow at the counter); the server saves it as 'Cash at pickup'.
-  const payment = pickup ? 'Cash on delivery' : chosenPayment;
+  // Only delivery supports Razorpay. Keep PayNow available for either mode.
+  const payment = pickup && chosenPayment === 'Razorpay' ? 'Cash on delivery' : chosenPayment;
   const [points, setPoints] = useState(0);
   const [quote, setQuote] = useState(null);
   const [maxPoints, setMaxPoints] = useState(0);
@@ -100,12 +102,12 @@ export default function Checkout() {
   const placingRef = useRef(false);
 
   const voucher = vouchers.find((v) => v.code === voucherCode);
-  const eligibleVoucher = voucher && voucherEligibility(voucher, totals.subtotal).eligible ? voucher : undefined;
+  const eligibleVoucher = voucher && voucherEligibility(voucher, totals.afterBundles).eligible ? voucher : undefined;
   const slotId = pickup ? '' : details.deliverySlot;
   const setSlotId = useCallback((id) => setDetails((d) => (d.deliverySlot === id ? d : { ...d, deliverySlot: id })), [setDetails]);
 
   // Server-verified total (same RPC as the app). Debounced.
-  const quoteKey = JSON.stringify([cart.map((l) => [l.id, l.quantity]), pickup, slotId, eligibleVoucher?.code ?? '', points, tip]);
+  const quoteKey = JSON.stringify([user?.id, catalogue.campaigns, cart.map((l) => [l.id, l.quantity, l.price]), pickup, slotId, eligibleVoucher?.code ?? '', points, tip]);
   useEffect(() => {
     if (!user || !cart.length || placed) return;
     let alive = true;
@@ -128,9 +130,10 @@ export default function Checkout() {
   const verified = quote?.key === quoteKey ? quote : null;
 
   const address = deliveryAddressText(details);
+  const areaIssue = useDeliveryArea(!!user && !pickup, address, details.pin);
   const detailsError = pickup
     ? (!pickupSelection ? 'Choose a pickup hub and time.' : !pickupSelection.asap && !pickupSelection.pickupAt ? 'Choose a pickup time.' : '')
-    : (!details.line1.trim() ? 'Enter your delivery address.' : !details.line2.trim() ? 'Enter your unit number and postal code.' : !slotId ? 'Select a delivery slot.' : '');
+    : (!details.line1.trim() ? 'Enter your delivery address.' : !details.line2.trim() ? 'Enter your unit number and postal code.' : areaIssue || (!slotId ? 'Select a delivery slot.' : ''));
 
   const total = useMemo(() => verified?.total ?? null, [verified]);
 
@@ -150,7 +153,7 @@ export default function Checkout() {
       if (eligibleVoucher) {
         const fresh = await fetchActiveVouchers(); setVouchers(fresh);
         const v = fresh.find((x) => x.code === eligibleVoucher.code);
-        if (!v || !voucherEligibility(v, totals.subtotal).eligible) throw new Error('This voucher is no longer eligible. Review or remove it in your cart.');
+        if (!v || !voucherEligibility(v, totals.afterBundles).eligible) throw new Error('This voucher is no longer eligible. Review or remove it in your cart.');
       }
       const signature = JSON.stringify({ items: cart.map(({ id, quantity }) => ({ id, quantity })), mode, pickupSelection, voucher: eligibleVoucher?.code ?? '', points, tip, details, payment });
       const pendingKey = `lpsg:retail-pending:${user.id}`;
@@ -177,7 +180,7 @@ export default function Checkout() {
       writeJSON(pendingKey, { completed: true });
       // Only the store's own order number (or a short form of the order id) is shown, never a number made up here.
       const ref = booking?.order_snapshot?.orderNumber ?? (booking?.id ? `#${String(booking.id).slice(0, 8).toUpperCase()}` : 'Received');
-      setPlaced({ ref, retailOrderId: booking?.id, itemCount: totals.itemCount, paidWith: pickup ? 'Pay at store' : payment, total: verified.total, pointsToEarn: verified.pointsToEarn });
+      setPlaced({ ref, retailOrderId: booking?.id, itemCount: totals.itemCount, paidWith: pickup && payment === 'Cash on delivery' ? 'Pay at store' : payment, total: verified.total, pointsToEarn: verified.pointsToEarn });
       clearCart(); setVoucherCode(''); setPoints(0); refreshWallet();
       window.scrollTo(0, 0);
     } catch (e) {
@@ -197,7 +200,7 @@ export default function Checkout() {
             <>
               <div className="grid grid-cols-2 gap-3">
                 {[['ONLINE_DELIVERY', 'Delivery', HomeIcon], ['STORE_PICKUP', 'Store pickup', Store]].map(([key, label, Icon]) => (
-                  <button key={key} onClick={() => setMode(key)} className={`flex items-center justify-center gap-2 rounded-2xl border p-4 font-bold transition ${mode === key ? 'border-brand bg-brand-soft/60 text-brand' : 'border-line hover:border-brand'}`}><Icon size={18} /> {label}</button>
+                  <button key={key} disabled={deliveryOff && key === "ONLINE_DELIVERY"} onClick={() => setMode(key)} className={`disabled:opacity-40 flex items-center justify-center gap-2 rounded-2xl border p-4 font-bold transition ${mode === key ? 'border-brand bg-brand-soft/60 text-brand' : 'border-line hover:border-brand'}`}><Icon size={18} /> {label}</button>
                 ))}
               </div>
 
@@ -205,6 +208,7 @@ export default function Checkout() {
                 <PickupPicker />
               ) : (
                 <>
+                  {areaIssue && <div className="card p-4 text-amber-900">{areaIssue} <button type="button" className="font-bold text-brand" onClick={() => setMode('STORE_PICKUP')}>Choose store pickup</button></div>}
                   <DeliveryAddress details={details} setDetails={setDetails} />
                   <div className="card p-5"><DeliverySlotPicker value={slotId} onChange={setSlotId} onSelectionChange={setSlot} /></div>
                   <div className="card divide-y divide-line">
@@ -232,14 +236,14 @@ export default function Checkout() {
                 </>
               )}
               <ModeConflictNotice />
-              {detailsError && <p className="text-sm font-semibold text-[#b54708]">{detailsError}</p>}
+              {detailsError && detailsError !== areaIssue && <p className="text-sm font-semibold text-[#b54708]">{detailsError}</p>}
               <button disabled={!!detailsError || modeConflicts.length > 0} onClick={() => {
                 if (pickup && !pickupSelection?.asap && new Date(pickupSelection?.pickupAt).getTime() <= Date.now()) {
                   setPickupSelection({ ...pickupSelection, pickupAt: null });
                   notify('Your pickup time has passed. Choose a new pickup time.');
                   return;
                 }
-                setStep(1); window.scrollTo(0, 0);
+                setReviewMode(mode); window.scrollTo(0, 0);
               }} className="btn-primary w-full py-3.5 text-base">Continue to payment <ArrowRight size={18} /></button>
             </>
           )}
@@ -249,7 +253,7 @@ export default function Checkout() {
               <div className="card p-5">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wider text-muted">{pickup ? 'Pickup' : 'Deliver to'}</p>
-                  <button onClick={() => setStep(0)} className="text-sm font-bold text-brand">Change</button>
+                  <button onClick={() => setReviewMode(null)} className="text-sm font-bold text-brand">Change</button>
                 </div>
                 <p className="mt-2 font-semibold">{pickup ? `${pickupSelection?.hubName} · ${pickupSelection?.asap ? 'ASAP' : new Date(pickupSelection?.pickupAt).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })}` : address}</p>
                 {!pickup && slot && <p className="mt-1 text-sm text-muted">{slot.label} SGT</p>}
@@ -259,7 +263,11 @@ export default function Checkout() {
               <h3 className="text-lg font-extrabold">Payment method</h3>
                 <p className="mt-1 text-sm text-muted">Your order remains pending until the store confirms payment. Points are earned only after payment and fulfilment.</p>
                 <div className="mt-4 space-y-3">
-                  {(pickup ? [['Cash on delivery', Store, 'Pay at the store when you collect your order (cash or PayNow at the counter).']] : [...(liveEnabled?[['Razorpay',Banknote,'Reserve this order, then pay securely online.']]:[]),['PayNow QR', QrCode, 'Pay using the store’s PayNow QR, then tell us you’ve paid. The store confirms it.'], ['Cash on delivery', Banknote, 'Pay when your order is delivered.']]).map(([m, Icon, sub]) => (
+                  {[
+                    ...(!pickup && liveEnabled ? [['Razorpay', Banknote, 'Reserve this order, then pay securely online.']] : []),
+                    ['PayNow QR', QrCode, 'Place your order to see the store’s QR code and exact total. After paying, report the transfer for store confirmation.'],
+                    ['Cash on delivery', pickup ? Store : Banknote, pickup ? 'Pay at the store when you collect your order (cash or PayNow at the counter).' : 'Pay when your order is delivered.'],
+                  ].map(([m, Icon, sub]) => (
                     <button key={m} onClick={() => setPayment(m)} className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition ${payment === m ? 'border-brand bg-brand-soft/50' : 'border-[#ddd] hover:border-brand'}`}>
                       <Icon className={payment === m ? 'text-brand' : 'text-muted'} />
                       <span className="flex-1"><span className="block font-bold">{m === 'Cash on delivery' && pickup ? 'Pay at store' : m}</span><span className="text-sm text-muted">{sub}</span></span>
@@ -280,7 +288,7 @@ export default function Checkout() {
               <ModeConflictNotice />
               {storeBlocked && <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-4 text-sm font-semibold text-[#991b1b]">{storeBlockedMessage}</div>}
               <button disabled={placing || quoteBusy || !verified || storeBlocked || modeConflicts.length > 0} onClick={placeOrder} className="btn-primary w-full py-4 text-base">
-                {placing ? <><Loader2 className="animate-spin" size={18} /> Placing order…</> : <>Place order{total != null ? ` · ${sgd(total)}` : ''}</>}
+                {placing ? <><Loader2 className="animate-spin" size={18} /> Placing order…</> : <>{payment === 'PayNow QR' ? 'Place order & view QR' : 'Place order'}{total != null ? ` · ${sgd(total)}` : ''}</>}
               </button>
             </>
           )}
@@ -304,7 +312,7 @@ export default function Checkout() {
             <p className="mt-3 flex items-center gap-2 text-xs text-muted">
               {quoteBusy ? <><Loader2 size={13} className="animate-spin" /> Verifying total with the store…</> : verified ? <><CheckCircle2 size={13} className="text-price" /> Total verified</> : quoteError ? <span className="text-[#b91c1c]">{quoteError}</span> : 'Total will be verified before you pay'}
             </p>
-            {voucherCode && !eligibleVoucher && <p className="mt-2 text-xs text-[#b54708]">Voucher {voucherCode} isn’t applied: {voucher ? voucherEligibility(voucher, totals.subtotal).label : 'no longer available'}.</p>}
+            {voucherCode && !eligibleVoucher && <p className="mt-2 text-xs text-[#b54708]">Voucher {voucherCode} isn’t applied: {voucher ? voucherEligibility(voucher, totals.afterBundles).label : 'no longer available'}.</p>}
           </div>
         </aside>
       </div>

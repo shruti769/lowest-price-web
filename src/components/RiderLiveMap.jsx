@@ -15,7 +15,7 @@ function agoLabel(updatedAt) {
   return secs < 60 ? 'Updated just now' : `Updated ${Math.round(secs / 60)} min ago`;
 }
 
-export default function RiderLiveMap({ orderId }) {
+export default function RiderLiveMap({ orderId, part }) {
   const [rider, setRider] = useState(null);
   const [mapState, setMapState] = useState('loading'); // loading | ready | unavailable
   const el = useRef(null);
@@ -25,13 +25,15 @@ export default function RiderLiveMap({ orderId }) {
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const { data, error } = await supabase.rpc('get_order_rider_location', { p_order_id: orderId });
+      const { data, error } = await (part
+        ? supabase.rpc('get_split_rider_location', { p_order_id: orderId, leg: part })
+        : supabase.rpc('get_order_rider_location', { p_order_id: orderId }));
       if (alive && !error) setRider(data ?? null);
     };
     load();
     const stop = pollWhileVisible(load, 5000);
     return () => { alive = false; stop(); };
-  }, [orderId]);
+  }, [orderId, part]);
 
   const hasRider = rider?.latitude != null && rider?.longitude != null;
 

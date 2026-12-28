@@ -1,28 +1,33 @@
 import { useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useShop } from '../store/ShopContext';
 import { supabase } from '../lib/supabase';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 
-function RequestForm() {
+function DeleteForm({ userId }) {
+  const { signOut } = useShop();
+  const navigate = useNavigate();
   const [status, setStatus] = useState('');
-  const key = useRef('');
+  const pending = useRef(false);
   async function submit(event) {
     event.preventDefault();
+    if (pending.current || !window.confirm('Permanently delete your account and order history? This cannot be undone.')) return;
+    pending.current = true;
     setStatus('sending');
     try {
-      key.current ||= 'delete-account-' + crypto.randomUUID();
-      const { error } = await supabase.rpc('send_support_message', {
-        p_body: 'ACCOUNT DELETION REQUEST — I confirm permanent deletion of my customer account and associated personal data. Please confirm completion.',
-        p_request_key: key.current, p_thread_id: null,
-      });
-      if (error) throw error;
-      setStatus('sent');
+      const { error } = await supabase.rpc('delete_my_customer_account', { expected_user: userId });
+      if (error) {
+        setStatus(error.message === 'Active orders' ? 'active' : 'error');
+        pending.current = false;
+        return;
+      }
     } catch {
+      pending.current = false;
       setStatus('error');
+      return;
     }
+    try { await signOut(); } finally { navigate('/login', { replace: true }); }
   }
-  if (status === 'sent') return <p role="status">Request received. Your account remains active until deletion. Track your request in <Link className="underline" to="/help">Help Center</Link>.</p>;
   return (
     <form onSubmit={submit} className="space-y-5">
       <label className="flex items-start gap-3">
@@ -30,9 +35,10 @@ function RequestForm() {
         I want to permanently delete my account and associated personal data.
       </label>
       <button disabled={status === 'sending'} className="rounded-xl bg-red-700 px-5 py-3 font-bold text-white disabled:opacity-50">
-        {status === 'sending' ? 'Sending…' : 'Request account deletion'}
+        {status === 'sending' ? 'Deleting…' : 'Delete permanently'}
       </button>
-      {status === 'error' && <p role="alert">Unable to confirm your request. Check Help Center before retrying.</p>}
+      {status === 'error' && <p role="alert">Could not verify deletion. Check your connection and sign-in status before retrying.</p>}
+      {status === 'active' && <p role="alert">Complete or cancel active orders and resolve pending payments before deleting your account. <Link to="/orders" className="underline">View orders</Link></p>}
     </form>
   );
 }
@@ -45,9 +51,14 @@ export default function DeleteAccount() {
     <article className="mx-auto max-w-2xl space-y-6 px-5 py-12 leading-relaxed">
       <p className="font-bold text-green-800">Lowest Price SG Mart</p>
       <h1 className="text-3xl font-extrabold">Delete your customer account</h1>
-      <p>This permanently removes your login, profile, addresses and saved items across the app and website. Existing orders are not cancelled. We may retain required transaction records for as long as legally necessary.</p>
-      <p>Our team reviews requests manually and aims to confirm completion within 30 days.</p>
-      {user ? <RequestForm key={user.id} /> : <Link className="font-bold underline" to="/login" state={{ background: location }}>Sign in to request deletion</Link>}
+      <p>This permanently removes your login, profile, addresses, loyalty points, saved items, support chats and order history across the app and website.</p>
+      <p>Deletion is immediate once confirmed. Active orders and pending payments must be resolved first.</p>
+      {user && !user.is_anonymous ? <DeleteForm key={user.id} userId={user.id} /> : <Link className="font-bold underline" to="/login" state={{ background: location }}>Sign in to delete your account</Link>}
+      <section className="space-y-2">
+        <h2 className="text-xl font-extrabold">Delete your rider account</h2>
+        <p>In the Lowest Price SG MART Driver app, open Profile, then tap Delete Account. Finish active deliveries and cash out your wallet first.</p>
+        <p>This permanently removes your rider profile, documents, bank details, ratings and support chats. Delivery and payout amounts are kept without your name for the store’s records.</p>
+      </section>
       <p>Unable to sign in? Email <a className="underline" href="mailto:lowestpricesgmart@gmail.com?subject=Account%20deletion">lowestpricesgmart@gmail.com</a> with your registered phone number to request deletion. Never send passwords or OTPs.</p>
     </article>
   );

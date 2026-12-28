@@ -1,3 +1,4 @@
+import BannerCarousel from '../components/BannerCarousel';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Zap } from 'lucide-react';
@@ -17,7 +18,7 @@ function useCountdown(endsAt) {
 
 function Hero() {
   const { banners } = useShop();
-  const main = banners[0];
+  if (banners.length) return <BannerCarousel key={banners.map(b => b.id).join(',')} banners={banners} />;
   return (
     <Link to="/categories" className="group relative block overflow-hidden rounded-2xl bg-gradient-to-r from-[#0b4fb3] via-[#1a73e8] to-[#6fb3ff] px-6 py-8 text-white md:px-12 md:py-12">
       <div className="pointer-events-none absolute -right-10 -top-20 h-72 w-72 rounded-full bg-white/10" />
@@ -26,11 +27,10 @@ function Hero() {
         <img src="/img/hero-grocery-bag.svg" alt="" className="h-48 w-48 object-contain transition duration-500 group-hover:-translate-y-2 group-hover:rotate-2" />
       </span>
       <div className="relative max-w-xl">
-        {/* Headline, text and button come from the first live banner in the admin app; otherwise a neutral text. */}
         <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">Lowest Price SG Mart</span>
-        <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] md:text-5xl">{main?.title || 'Your everyday groceries, online'}</h1>
-        <p className="mt-3 text-sm text-white/90 md:text-lg">{main?.subtitle || 'Daily essentials and more, for home delivery or store pickup.'}</p>
-        <span className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#1f1f1f] px-5 py-3 text-sm font-extrabold transition group-hover:gap-3">{main?.cta || 'Shop Now'} <ArrowRight size={16} /></span>
+        <h1 className="mt-3 text-3xl font-extrabold leading-[1.1] md:text-5xl">Your everyday groceries, online</h1>
+        <p className="mt-3 text-sm text-white/90 md:text-lg">Daily essentials and more, for home delivery or store pickup.</p>
+        <span className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#1f1f1f] px-5 py-3 text-sm font-extrabold transition group-hover:gap-3">Shop Now <ArrowRight size={16} /></span>
       </div>
     </Link>
   );
@@ -40,17 +40,17 @@ function Hero() {
 const GRABMART_URL = 'https://r.grab.com/o/NRjmqiue';
 
 function PromoCards() {
-  const { setMode, vouchers } = useShop();
+  const { deliveryOff, setMode, vouchers } = useShop();
   const top = vouchers[0];
   const cards = [
-    { to: '/categories', art: '/img/card-delivery-van.svg', bg: 'from-[#0aa5a5] to-[#057a7a]', title: 'Home delivery', text: 'See the delivery times and fees available right now at checkout.', cta: 'Order Now' },
+    deliveryOff ? null : { to: '/categories', art: '/img/card-delivery-van.svg', bg: 'from-[#0aa5a5] to-[#057a7a]', title: 'Home delivery', text: 'See the delivery times and fees available right now at checkout.', cta: 'Order Now' },
     { onClick: () => setMode('STORE_PICKUP'), art: '/img/card-store.svg', bg: 'from-[#f8c51c] to-[#f0a500]', dark: true, title: 'Store pickup', text: 'Skip delivery fees. Order online and collect from the store.', cta: 'Pick a hub' },
     { href: GRABMART_URL, art: '/img/grabmart-bag.svg', bg: 'from-[#e8f8ee] to-[#bfeccf]', dark: true, title: 'GrabMart', logo: true, text: 'Prefer Grab? Order Lowest Price SG Mart on GrabMart.', cta: 'Open GrabMart', label: 'Open Lowest Price SG Mart on GrabMart (opens in a new tab)' },
     { to: '/offers', art: '/img/card-voucher.svg', bg: 'from-[#8b5cf6] to-[#6d28d9]', title: top ? `${top.discountType === 'percentage' ? `${top.value}%` : sgd(top.value)} off with ${top.code}` : 'Vouchers & points', text: top ? `On orders above ${sgd(top.minOrder)}` : 'See the vouchers and loyalty points you can use at checkout.', cta: 'View offers' },
   ];
   return (
     <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:px-0 lg:grid-cols-4">
-      {cards.map(({ to, href, onClick, art, bg, title, text, cta, dark, logo, label }) => {
+      {cards.filter(Boolean).map(({ to, href, onClick, art, bg, title, text, cta, dark, logo, label }) => {
         const inner = (
           <>
             <img src={art} alt="" className="pointer-events-none absolute bottom-1 right-1 w-24 object-contain transition duration-300 group-hover:-translate-y-1 group-hover:scale-105 md:w-28" />
@@ -115,7 +115,7 @@ export default function Home() {
 
       {loading ? <Skeleton count={6} /> : (
         <>
-          {sections.map((s) => <ProductShelf key={s.id} title={s.title} subtitle={s.subtitle || s.top_text} products={s.products.slice(0, 20)} to={s.show_see_all ? `/collection/${s.id}` : undefined} />)}
+          {sections.map((s) => <ProductShelf key={s.id} bannerUrl={s.banner_url} bannerTo={`/collection/${s.id}`} title={s.title} subtitle={s.subtitle || s.top_text} products={s.products.slice(0, 20)} to={s.show_see_all ? `/collection/${s.id}` : undefined} />)}
           {byCategory.map((c) => <ProductShelf key={c.id} title={c.name} products={c.products.slice(0, 20)} to={`/category/${c.id}`} />)}
         </>
       )}

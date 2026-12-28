@@ -1,3 +1,4 @@
+import { productPages } from './productPages';
 // Ported from the customer app (src/lib/catalogue.ts + homepage.ts) so prices,
 // promotions and flash sales are computed exactly the same way.
 import { supabase } from './supabase';
@@ -12,12 +13,12 @@ export async function fetchSharedCatalogue(productIds) {
     .select('id,name,price,subtitle,size,description,origin_country,nutrition_allergens,storage_instructions,ingredients,stock_quantity,bcrs_eligible,bcrs_containers,category_id,pickup,delivery,product_images(image_url,is_primary,sort_order)')
     .eq('is_active', true)
     .order('sort_order')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id');
   if (productIds) productQuery = productQuery.in('id', productIds);
 
   const [categoriesResult, productsResult, promotionResult, flashResult, bundleResult] = await Promise.all([
     supabase.from('categories').select('id,name,image_url,show_on_home').eq('is_active', true).order('sort_order').order('name'),
-    productQuery,
+    productPages((from, to) => productQuery.range(from, to)),
     supabase.from('promotions').select('discount_type,discount_value,starts_at,ends_at,promotion_products(product_id)').eq('is_active', true).lte('starts_at', now).order('created_at').order('id'),
     supabase.from('flash_sales').select('discount_percentage,starts_at,ends_at,flash_sale_products(product_id)').eq('is_active', true).lte('starts_at', now).gt('ends_at', now).order('created_at').order('id'),
     supabase.rpc('active_bundle_campaigns'),
@@ -73,6 +74,7 @@ export async function fetchSharedCatalogue(productIds) {
         category: names.get(p.category_id) ?? 'Other',
         categoryId: p.category_id,
         price: effective,
+        discountType: discount?.type,
         oldPrice: discount ? original : undefined,
         badge: discount?.flash ? 'FLASH' : discount ? 'SALE' : undefined,
         image: images[0]?.image_url || FALLBACK_IMAGE,
@@ -85,7 +87,7 @@ export async function fetchSharedCatalogue(productIds) {
       };
     });
 
-  return { categories, products };
+  return { categories, products, campaigns: bundleResult.data ?? [] };
 }
 
 // Rows of active_bundle_campaigns -> Map(productId -> [{ badge, detail }]).
@@ -105,7 +107,8 @@ export function bundleOffersByProduct(deals) {
 }
 
 export async function fetchHomepageSections() {
-  const { data, error } = await supabase.rpc('get_homepage_sections');
+  const result = await supabase.rpc('get_homepage_sections_with_banners');
+  const { data, error } = result.error?.code === 'PGRST202' ? await supabase.rpc('get_homepage_sections') : result;
   if (error) throw error;
   return (data ?? []).map((row) => ({ ...row, total_products: Number(row.total_products) }));
 }
@@ -134,7 +137,7 @@ export async function fetchStorefrontContent() {
   const now = new Date().toISOString();
   const [settingsR, bannersR, announcementsR] = await Promise.all([
     supabase.from('storefront_settings').select('*').eq('id', true).single(),
-    supabase.from('storefront_banners').select('id,title,subtitle,cta_label,type').eq('is_live', true).or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gt.${now}`).order('sort_order'),
+    supabase.from('storefront_banners').select('*').eq('is_live', true).or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gt.${now}`).order('sort_order').order('created_at'),
     supabase.from('customer_announcements').select('id,title,body,category,created_at').eq('is_active', true).lte('starts_at', now).or(`ends_at.is.null,ends_at.gt.${now}`).order('created_at', { ascending: false }),
   ]);
   for (const r of [settingsR, bannersR, announcementsR]) if (r.error) throw r.error;
@@ -151,7 +154,7 @@ export async function fetchStorefrontContent() {
       termsText: String(s.terms_text || ''),
       privacyText: String(s.privacy_text || ''),
     },
-    banners: (bannersR.data ?? []).map((b) => ({ id: b.id, title: b.title, subtitle: b.subtitle, cta: b.cta_label, type: b.type })),
+    banners: (bannersR.data ?? []).map((b) => ({ id: b.id, title: b.title, subtitle: b.subtitle, productIds: b.product_ids ?? [], cta: b.cta_label, type: b.type, image: b.image_url, background: b.background_color, overlay: b.overlay_text })),
     announcements: (announcementsR.data ?? []).map((a) => ({ id: a.id, title: a.title, body: a.body, category: a.category, createdAt: a.created_at })),
   };
 }

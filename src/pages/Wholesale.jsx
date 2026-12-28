@@ -1,3 +1,4 @@
+import { useDeliveryArea } from '../lib/useDeliveryArea';
 import TestCheckout from '../components/TestCheckout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -65,11 +66,11 @@ function Grid({ title, packs, cart, onChange }) {
 }
 
 function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
-  const { user, storeAccepting, storePaused, storeClosedMessage, pickupSelection, setPickupSelection } = useShop();
+  const { deliveryOff, user, storeAccepting, storePaused, storeClosedMessage, pickupSelection, setPickupSelection } = useShop();
   const location = useLocation();
   const [choice, setChoice] = useState('');
   const cartPacks = useMemo(() => cart.map((l) => packsById.get(l.id)).filter(Boolean), [cart, packsById]);
-  const { method, pickup: isPickup, problem: blocked } = fulfilmentFor(cartPacks, choice);
+  const { method, pickup: isPickup, problem: blocked } = fulfilmentFor(cartPacks, deliveryOff ? 'PICKUP' : choice);
   // Store and time chosen in the pickup picker (shared with store pickup checkout).
   const pickup = pickupSelection && (pickupSelection.asap || pickupSelection.pickupAt) ? pickupSelection : null;
   // Delivery address and slot (shared with the regular checkout).
@@ -107,7 +108,8 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
     : address.length < 5 ? 'Enter your delivery address.'
       : !/(^|\D)\d{6}(\D|$)/.test(address) ? 'Add your 6-digit postal code to the delivery address.'
         : !slot ? 'Select a delivery slot.' : '';
-  const problem = !user ? '' : blocked || verified?.error || missing;
+  const areaIssue = useDeliveryArea(!!user && !isPickup, address, details.pin);
+  const problem = !user ? '' : blocked || areaIssue || verified?.error || missing;
   // Like the app: a closed or paused store stops delivery; pickup can still be booked for a later time,
   // only ASAP pickup waits until the pause ends.
   const storeBlocked = isPickup ? !!(storePaused && pickup?.asap) : !storeAccepting;
@@ -130,6 +132,7 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
       if (pending?.signature !== signature) {
         const { data: store } = await supabase.rpc('get_store_status');
         const paused = store?.mode === 'PAUSED' && (!store.pausedUntil || new Date(store.pausedUntil).getTime() > Date.now());
+        if (!isPickup && store?.deliveryUntil === null) throw new Error('Delivery is closed outside business hours.');
         if (paused && (!isPickup || pickup.asap)) throw new Error('The store is not taking new orders right now. Please try again later.');
       }
       writeJSON(pendingKey, { signature, key: requestKey });
@@ -202,8 +205,8 @@ function Checkout({ cart, packsById, onChange, onRemove, onPlaced }) {
             <div className="mt-5 space-y-4 border-t border-line pt-4">
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Delivery or store pickup">
                 {[['PICKUP', 'Store pickup', Store], ['DELIVERY', 'Delivery', HomeIcon]].map(([value, label, Icon]) => (
-                  <button key={value} type="button" role="radio" aria-checked={method === value} disabled={placing} onClick={() => setChoice(value)}
-                    className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-bold transition ${method === value ? 'border-brand bg-brand-soft/60 text-brand' : 'border-line hover:border-brand'}`}><Icon size={16} /> {label}</button>
+                  <button key={value} type="button" role="radio" aria-checked={method === value} disabled={placing || (deliveryOff && value === "DELIVERY")} onClick={() => setChoice(value)}
+                    className={`disabled:opacity-40 flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-bold transition ${method === value ? 'border-brand bg-brand-soft/60 text-brand' : 'border-line hover:border-brand'}`}><Icon size={16} /> {label}</button>
                 ))}
               </div>
               {isPickup ? (
