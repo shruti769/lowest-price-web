@@ -54,6 +54,11 @@ export default function DeleteAccount() {
       <p>This permanently removes your login, profile, addresses, loyalty points, saved items, support chats and order history across the app and website.</p>
       <p>Deletion is immediate once confirmed. Active orders and pending payments must be resolved first.</p>
       {user && !user.is_anonymous ? <DeleteForm key={user.id} userId={user.id} /> : <Link className="font-bold underline" to="/login" state={{ background: location }}>Sign in to delete your account</Link>}
+      <section className="space-y-2">
+        <h2 className="text-xl font-extrabold">Delete your rider account</h2>
+        <p>In the Lowest Price SG MART Driver app, open Profile, then tap Delete Account. Finish active deliveries and cash out your wallet first.</p>
+        <p>This permanently removes your rider profile, documents, bank details, ratings and support chats. Delivery and payout amounts are kept without your name for the store’s records.</p>
+      </section>
       <p>Unable to sign in? Email <a className="underline" href="mailto:lowestpricesgmart@gmail.com?subject=Account%20deletion">lowestpricesgmart@gmail.com</a> with your registered phone number to request deletion. Never send passwords or OTPs.</p>
     </article>
   );

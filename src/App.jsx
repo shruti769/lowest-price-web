@@ -27,6 +27,7 @@ const WishlistPage = named(loadAccount, 'WishlistPage');
 const TermsPage = lazy(() => import('./pages/Terms'));
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount'));
 const PrivacyPage = lazy(() => import('./pages/Privacy'));
+const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 const HelpPage = lazy(() => import('./pages/Help'));
 const WholesalePage = lazy(() => import('./pages/Wholesale'));
 
@@ -49,6 +50,7 @@ function AppRoutes() {
           <Route path="cart" element={<Cart />} />
           <Route path="checkout" element={<Checkout />} />
           <Route path="login" element={<Home />} />
+          <Route path="auth/callback" element={<AuthCallback />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="orders/:id" element={<OrderDetail />} />
           <Route path="orders/wholesale/:id" element={<WholesaleOrderDetail />} />

@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { BadgePercent, Loader2, MessageSquareText, Tag, Truck, X } from 'lucide-react';
 import { isProfileComplete, PHONE_COUNTRIES, sendPhoneOtp, toAuthPhone, verifyPhoneOtp } from '../lib/account';
 import { useShop } from '../store/ShopContext';
+import { loadSocialProviders, signInWithProvider } from '../lib/socialAuth';
 import ProfileForm from '../components/ProfileForm';
 import { Logo } from '../components/Layout';
 
@@ -34,10 +35,16 @@ export default function Login() {
   const [sentAt, setSentAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [codeFocus, setCodeFocus] = useState(false);
+  const [providers, setProviders] = useState([]);
   const codeRef = useRef(null);
   const c = PHONE_COUNTRIES[country];
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    let alive = true;
+    loadSocialProviders().then((list) => { if (alive) setProviders(list); }).catch(() => { /* offline: mobile sign-in still shows */ });
+    return () => { alive = false; };
+  }, []);
   useEffect(() => { if (authPhone) codeRef.current?.focus(); }, [authPhone]);
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -76,7 +83,16 @@ export default function Login() {
     finally { setBusy(false); }
   };
 
+  // On success the browser leaves this page, so the button stays busy.
+  const social = async (provider) => {
+    setBusy(true); setError('');
+    try { await signInWithProvider(provider, next); }
+    catch (err) { setError(err.message); setBusy(false); }
+  };
+
   const saveDetails = async (details) => {
+    // Google / Apple accounts have no number of their own; the store and riders need one.
+    if (!user?.phone && !details.phoneNumber?.trim()) throw new Error('Enter your phone number.');
     await saveProfile(details);
     navigate(next, { replace: true });
   };
@@ -138,6 +154,16 @@ export default function Login() {
               <button disabled={busy || !phoneReady} className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-4 text-base font-extrabold transition ${phoneReady ? 'bg-[#1a73e8] text-white hover:bg-[#0b5ed7]' : 'cursor-not-allowed bg-[#eef0f2] text-[#9aa0a6]'}`}>
                 {busy ? <><Loader2 size={18} className="animate-spin" /> Sending OTP…</> : 'Continue'}
               </button>
+              {providers.length > 0 && (
+                <div className="mt-5 space-y-2.5">
+                  <p className="flex items-center gap-3 text-xs font-bold text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></p>
+                  {providers.map((p) => (
+                    <button key={p} type="button" disabled={busy} onClick={() => social(p)} className="w-full rounded-xl border-2 border-[#d9d9d9] bg-white py-3.5 text-base font-bold transition hover:border-ink disabled:opacity-50">
+                      Continue with {p === 'google' ? 'Google' : 'Apple'}
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="mt-5 text-center text-xs leading-relaxed text-muted">By continuing, you agree to our <Link to="/terms" className="font-bold text-[#1a73e8] hover:underline">Terms &amp; Conditions</Link> and <Link to="/privacy" className="font-bold text-[#1a73e8] hover:underline">Privacy Policy</Link></p>
             </form>
           ) : (

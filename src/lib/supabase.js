@@ -7,5 +7,5 @@ if (!url || !key) throw new Error('Missing VITE_SUPABASE_URL / VITE_SUPABASE_PUB
 
 // Same Supabase project as the customer app. The session is kept in localStorage.
 export const supabase = createClient(url, key, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
 });
